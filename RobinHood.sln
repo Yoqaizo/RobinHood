@@ -1,0 +1,24 @@
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.8.34330.188
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RobinHood", "src\RobinHood.csproj", "{E4C8A19D-72F3-4B61-9A25-3F8B6D10C472}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RobinHood.Tests", "tests\RobinHood.Tests\RobinHood.Tests.csproj", "{9A7C32E1-4F18-4B89-B261-8D42E5C310A9}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E4C8A19D-72F3-4B61-9A25-3F8B6D10C472}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4C8A19D-72F3-4B61-9A25-3F8B6D10C472}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4C8A19D-72F3-4B61-9A25-3F8B6D10C472}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4C8A19D-72F3-4B61-9A25-3F8B6D10C472}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9A7C32E1-4F18-4B89-B261-8D42E5C310A9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9A7C32E1-4F18-4B89-B261-8D42E5C310A9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9A7C32E1-4F18-4B89-B261-8D42E5C310A9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9A7C32E1-4F18-4B89-B261-8D42E5C310A9}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

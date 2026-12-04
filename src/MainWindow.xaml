@@ -1,0 +1,2103 @@
+﻿<Window x:Class="RobinHood.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Robin Hood"
+        Icon="pack://application:,,,/Assets/RobinHood.ico"
+        FlowDirection="LeftToRight"
+        ResizeMode="CanResize"
+        MinWidth="900" MinHeight="600"
+        Width="1200" Height="760"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.BitmapScalingMode="HighQuality"
+        ToolTipService.InitialShowDelay="260"
+        ToolTipService.ShowDuration="12000"
+        ToolTipService.BetweenShowDelay="120"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        AllowDrop="True"
+        Drop="Window_Drop"
+        DragOver="Window_DragOver"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        StateChanged="Window_StateChanged"
+        DpiChanged="Window_DpiChanged"
+        LocationChanged="Window_LocationChanged"
+        Closing="Window_Closing">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="6"
+                            CornerRadius="6"
+                            GlassFrameThickness="0" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border x:Name="RootWindowBorder"
+            CornerRadius="6"
+            Background="{DynamicResource SteamBaseOpaqueBrush}"
+            BorderBrush="{DynamicResource BorderAccentBrush}"
+            BorderThickness="1"
+            ClipToBounds="True"
+            SnapsToDevicePixels="True">
+        <Grid>
+            <!-- Subtle Ambient Transparent Background Layer across the entire app -->
+            <Image x:Name="AppAmbientBgImage"
+                   Stretch="UniformToFill"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Opacity="0.35"
+                   IsHitTestVisible="False"
+                   RenderOptions.BitmapScalingMode="HighQuality" />
+
+            <Grid Background="{DynamicResource SteamStageGradient}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38" />
+                <RowDefinition Height="40" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="30" />
+            </Grid.RowDefinitions>
+
+            <!-- ==================== ROW 0: MODERN STEAM TOP BAR (#171D25) ==================== -->
+            <Border x:Name="TopTitleBarBorder"
+                    Grid.Row="0"
+                    Background="{DynamicResource SurfaceTopBarBrush}"
+                    CornerRadius="6,6,0,0"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid Margin="12,0,6,0">
+                    <!-- Left: Clean Steam Window Brand -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="{DynamicResource AppLogoImageSource}" Width="21" Height="21" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <TextBlock Text="Robin Hood" FontSize="12.5" FontWeight="SemiBold" Foreground="#C5CBD3" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Right: Theme-Synced Square Guide Button + 2x Steam Player Profile Pill + Window Controls -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="TopHelpBtn"
+                                Style="{StaticResource SteamChromePillButton}"
+                                Width="30" Height="30" Padding="0"
+                                Margin="0,0,8,0"
+                                Click="OpenGuide_Click"
+                                ToolTip="Open Robin Hood Guide — simple explanation of every section and option">
+                            <TextBlock Text="?"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentPrimaryBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Button>
+
+                        <Button x:Name="TopProfilePillBtn"
+                                Style="{StaticResource SteamChromePillButton}"
+                                Height="30" Padding="5,0,12,0"
+                                Margin="0,0,10,0"
+                                Click="OpenProfile_Click"
+                                ToolTip="Open your Player Profile to change username, SteamID64, avatar, language and save paths">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="22" Height="22" CornerRadius="2" Background="#12161C" BorderBrush="#57CBDE" BorderThickness="1.5" Margin="0,0,9,0" ClipToBounds="True">
+                                    <Image x:Name="TopMiniAvatarImage" Stretch="UniformToFill" />
+                                </Border>
+                                <TextBlock x:Name="TopPlayerNameText" Text="Player" FontSize="15" FontWeight="Bold" Foreground="#57CBDE" VerticalAlignment="Center" />
+                                <Ellipse Width="6" Height="6" Fill="#57CBDE" VerticalAlignment="Center" Margin="7,1,0,0" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Content="—" Style="{StaticResource SteamTitleBtn}" Click="MinimizeBtn_Click" ToolTip="Minimize window" />
+                        <Button x:Name="MaxRestoreBtn" Content="□" Style="{StaticResource SteamTitleBtn}" Click="MaximizeRestoreBtn_Click" ToolTip="Toggle fullscreen maximize" />
+                        <Button Content="✕" Style="{StaticResource SteamTitleBtn}" Click="CloseBtn_Click" ToolTip="Close Robin Hood" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ==================== ROW 1: STEAM PRIMARY NAV BAR (#171D25) ==================== -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource SurfaceHeaderBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid Margin="10,0,14,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="NavBackBtn" Content="‹" Style="{StaticResource SteamTopMenuLink}" FontSize="19" FontWeight="Bold" Width="24" Height="28" Padding="0,-3,0,0" Margin="0,0,2,0" Click="NavBackBtn_Click" ToolTip="Go back to previous page" />
+                        <Button x:Name="NavForwardBtn" Content="›" Style="{StaticResource SteamTopMenuLink}" FontSize="19" FontWeight="Bold" Width="24" Height="28" Padding="0,-3,0,0" Margin="0,0,10,0" Click="NavForwardBtn_Click" ToolTip="Go forward to next page" />
+
+                        <RadioButton x:Name="NavHome" Content="HOME" GroupName="MainNav" Style="{StaticResource SteamTopNavTab}" IsChecked="True" Checked="TopNav_Checked" Tag="Home" ToolTip="Quick auto-patch launcher, live 8.8.8.8 ping and status overview" />
+                        <RadioButton x:Name="NavLibrary" Content="LIBRARY" GroupName="MainNav" Style="{StaticResource SteamTopNavTab}" Checked="TopNav_Checked" Tag="Library" ToolTip="Browse your games, auto-patch and launch" />
+                        <RadioButton x:Name="NavLan" Content="LAN" GroupName="MainNav" Style="{StaticResource SteamTopNavTab}" Checked="TopNav_Checked" Tag="Lan" ToolTip="Configure Radmin VPN, LAN peers, invites and lobby connect" />
+                        <RadioButton x:Name="NavAdvanced" Content="ADVANCED" GroupName="MainNav" Style="{StaticResource SteamTopNavTab}" Checked="TopNav_Checked" Tag="Advanced" ToolTip="Full emulator config, DLCs, achievements, ColdClient, overlay and INI preview" />
+                        <RadioButton x:Name="NavSupport" Content="SUPPORT" GroupName="MainNav" Style="{StaticResource SteamTopNavTab}" Checked="TopNav_Checked" Tag="Support" ToolTip="One-click reversible fixes for common Steam and Epic EOS errors" />
+                        <RadioButton x:Name="NavSettings" Content="SETTINGS" GroupName="MainNav" Style="{StaticResource SteamTopNavTab}" Checked="TopNav_Checked" Tag="Settings" ToolTip="App language, themes, system tray and optional Steam Web API key" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="ActivePageSubtitleText"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               MaxWidth="320" />
+                </Grid>
+            </Border>
+
+            <!-- ==================== ROW 2: FULL-PAGE ANIMATED STEAM WORKSPACE ==================== -->
+            <Grid Grid.Row="2" ClipToBounds="True">
+
+                <!-- Subtle Shade Veil animated during page transitions -->
+                <Border x:Name="PageShadeVeil" Background="#5A090D13" Opacity="0" IsHitTestVisible="False" Panel.ZIndex="50" />
+
+                <!-- ==================== PAGE 0: SLEEK HOME HUB (QUICK PATCH + 3 TELEMETRY CARDS) ==================== -->
+                <Grid x:Name="PageHome" Visibility="Visible" Margin="28,20,28,18">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageHomeTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="16" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Hero Quick-Patch Centerpiece Card -->
+                    <Border Grid.Row="0" Style="{StaticResource SteamCard}" Padding="32,26">
+                        <Grid>
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="620">
+                                <Image Source="{DynamicResource AppLogoImageSource}"
+                                       Width="86" Height="86"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,0,0,14"
+                                       RenderOptions.BitmapScalingMode="HighQuality">
+                                    <Image.Effect>
+                                        <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="4" Opacity="0.55" />
+                                    </Image.Effect>
+                                </Image>
+
+                                <TextBlock x:Name="HomeWelcomeTitleText"
+                                           Text="Robin Hood"
+                                           FontSize="28"
+                                           FontWeight="Bold"
+                                           Foreground="#FFFFFF"
+                                           HorizontalAlignment="Center" />
+
+                                <TextBlock x:Name="HomeWelcomeSubText"
+                                           Text="Pick a game folder to auto-detect AppID, patch Experimental + Overlay and open it in Library"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,6,0,22" />
+
+                                <Button x:Name="HomeChooseFolderBtn"
+                                        Content="📁  Choose Game Folder"
+                                        Style="{StaticResource SteamBlueButton}"
+                                        Height="44"
+                                        MinWidth="248"
+                                        FontSize="14"
+                                        FontWeight="Bold"
+                                        Padding="24,0"
+                                        HorizontalAlignment="Center"
+                                        Click="HomeChooseFolderBtn_Click"
+                                        ToolTip="Select a Steam game folder to automatically find its AppID, apply Experimental + Overlay patch and open it in Library" />
+
+                                <!-- Live Auto-Patch Step Feedback (Visible while running) -->
+                                <StackPanel x:Name="HomeQuickStatusPanel" Visibility="Collapsed" Margin="0,18,0,0" Width="380" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="HomeQuickStatusText"
+                                               Text="Scanning game folder..."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AccentSecondaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,0,0,6" />
+                                    <ProgressBar
+                                                 Style="{StaticResource SteamProgressBar}"
+                                                 IsIndeterminate="True"
+                                                 Height="5" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 3 Compact Live Telemetry Cards -->
+                    <UniformGrid Grid.Row="2" Columns="3">
+                        <!-- CARD 1: Live Ping to 8.8.8.8 -->
+                        <Border Style="{StaticResource SteamCard}" Padding="16,13" Margin="0,0,7,0" ToolTip="Live network latency continuously measured against 8.8.8.8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="HomeCardPingHeader" Grid.Column="0" Text="INTERNET PING" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <Ellipse x:Name="HomePingDot" Grid.Column="1" Width="8" Height="8" Fill="#E5A93C" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock x:Name="HomePingValueText" Grid.Row="1" Text="... ms" FontFamily="Cascadia Mono, Consolas" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" />
+                                <TextBlock x:Name="HomePingSubText" Grid.Row="2" Text="8.8.8.8" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                            </Grid>
+                        </Border>
+
+                        <!-- CARD 2: Active LAN / VPN Status -->
+                        <Border Style="{StaticResource SteamCard}" Padding="16,13" Margin="7,0,7,0" ToolTip="Live detected Radmin VPN, ZeroTier, Hamachi or local LAN address">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="HomeCardLanHeader" Grid.Column="0" Text="LAN &amp; VPN NETWORK" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <Ellipse x:Name="HomeLanDot" Grid.Column="1" Width="8" Height="8" Fill="#59BF40" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock x:Name="HomeLanIpText" Grid.Row="1" Text="0.0.0.0" FontFamily="Cascadia Mono, Consolas" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="HomeLanKindText" Grid.Row="2" Text="Detecting adapter..." FontSize="11" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </Border>
+
+                        <!-- CARD 3: Library Overview -->
+                        <Border Style="{StaticResource SteamCard}" Padding="16,13" Margin="7,0,0,0" ToolTip="Overview of your managed games and how many of them are patched">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="HomeCardLibraryHeader" Grid.Column="0" Text="LIBRARY" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <Ellipse x:Name="HomeLibDot" Grid.Column="1" Width="8" Height="8" Fill="#66C0F4" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock x:Name="HomeLibCountText" Grid.Row="1" Text="0 Games" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="HomeLibStatusText" Grid.Row="2" Text="Ready" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </Border>
+                    </UniformGrid>
+                </Grid>
+
+                <!-- ==================== PAGE 1: LIBRARY (SPLIT VIEW — RESPONSIVE) ==================== -->
+                <Grid x:Name="PageLibrary" Visibility="Collapsed">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageLibraryTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="236" MinWidth="190" MaxWidth="260" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- LEFT STEAM LIBRARY SIDEBAR -->
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource SurfaceSidebarBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,0,1,0">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top">
+                                <Grid Background="#21262D">
+                                    <Grid Margin="8,7,8,7">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="SidebarAllGamesBtn" Grid.Column="0" Content="⊞ All Games" Style="{StaticResource SteamGhostButton}" Height="28" HorizontalContentAlignment="Left" Padding="9,0" Click="SidebarAllGamesBtn_Click" ToolTip="Show all games cover shelf" />
+                                        <Button Grid.Column="2" Content="🔍" Style="{StaticResource SteamGhostButton}" Height="28" Width="32" Padding="0" Click="ScanLibraryFolder_Click" ToolTip="Scan a parent folder to auto-import all Steam games inside" />
+                                    </Grid>
+                                </Grid>
+
+                                <StackPanel Margin="8,7,8,7">
+                                    <TextBox x:Name="SidebarSearchBox" Style="{StaticResource SteamTextBox}" Height="26" MinHeight="26" FontSize="11.5" Margin="0,0,0,6" TextChanged="SidebarSearchBox_TextChanged" ToolTip="Filter your games by title or Steam AppID" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="SideFilterAll" Content="All" GroupName="SideFilter" Style="{StaticResource SteamFilterPill}" IsChecked="True" Checked="SidebarFilter_Changed" ToolTip="Show all games in library" />
+                                        <RadioButton x:Name="SideFilterPatched" Content="Patched" GroupName="SideFilter" Style="{StaticResource SteamFilterPill}" Checked="SidebarFilter_Changed" ToolTip="Show only patched games" />
+                                        <RadioButton x:Name="SideFilterOriginal" Content="Original" GroupName="SideFilter" Style="{StaticResource SteamFilterPill}" Checked="SidebarFilter_Changed" ToolTip="Show only unpatched original games" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Border Background="#242932" Padding="10,4" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="ALL GAMES" FontSize="10" FontWeight="Bold" Foreground="#8B929A" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SidebarGamesCountText" Grid.Column="1" Text="0" FontSize="10" FontWeight="Bold" Foreground="#66C0F4" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+
+                            <ListBox x:Name="SidebarGamesList"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     SelectionChanged="SidebarGamesList_SelectionChanged">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="20" Height="20" CornerRadius="2" Background="#13171D" Margin="0,0,8,0" ClipToBounds="True">
+                                                <Grid>
+                                                    <Image Source="{DynamicResource AppLogoImageSource}" Width="13" Height="13" Opacity="0.28" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <Image Source="{Binding ThumbnailBitmap}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding SidebarTitleColorHex}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding StatusColorHex}" VerticalAlignment="Center" Margin="6,0,2,0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- RIGHT LIBRARY STAGE -->
+                    <Grid Grid.Column="1" ClipToBounds="True">
+
+                        <!-- SUB-VIEW 1A: LIBRARY HOME SHELF -->
+                        <Grid x:Name="LibHomeShelf" Visibility="Visible" Margin="18,14,18,12">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="LibHomeShelfTransform" Y="0" />
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ShelfHeaderTitle" Grid.Column="0" Text="ALL GAMES" FontSize="15" FontWeight="Bold" Foreground="#EBECEF" VerticalAlignment="Center" />
+                                <Button x:Name="UpdateAllEnginesBtn" Grid.Column="1" Content="⬆ Update All" Style="{StaticResource SteamGhostButton}" Click="UpdateAllPatchedGames_Click" ToolTip="Re-apply the built-in GBE Fork engine to every patched game while keeping configs and backups" />
+                            </Grid>
+
+                            <Border x:Name="EmptyLibraryDropBanner"
+                                    Grid.Row="1"
+                                    Background="#1A1F26"
+                                    BorderBrush="{DynamicResource BorderAccentBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="32"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    Visibility="Visible">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <Image Source="{DynamicResource AppLogoImageSource}" Width="64" Height="64" Margin="0,0,0,12" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock x:Name="DropHeroTitle" Text="DROP A GAME FOLDER OR .EXE" FontWeight="Bold" FontSize="16" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="DropHeroSub" Text="Drag any Steam game folder here or click + Add a Game below" FontSize="11.5" Foreground="#8B929A" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <ScrollViewer x:Name="ShelfScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                                <ItemsControl x:Name="LibraryItemsControl">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Width="264" Margin="0,0,14,14">
+                                                <Button Style="{StaticResource SteamShelfCardButton}" Tag="{Binding}" Click="LibrarySelectGame_Click">
+                                                    <StackPanel>
+                                                        <Grid Height="120" Background="#14181E">
+                                                            <Image Source="{DynamicResource AppLogoImageSource}" Width="46" Height="46" Opacity="0.18" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <Border Background="#2E10141A" />
+                                                            <Border Background="#DD171D25" CornerRadius="2" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7">
+                                                                <TextBlock Text="{Binding StatusLabel}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding StatusColorHex}" />
+                                                            </Border>
+                                                            <Border Background="#DD171D25" CornerRadius="2" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="7">
+                                                                <TextBlock Text="{Binding AppId, StringFormat='AppID: {0}'}" FontSize="9.5" Foreground="#DCDEDF" />
+                                                            </Border>
+                                                        </Grid>
+                                                        <StackPanel Margin="10,8">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12.5" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding PatchModeLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Content="✕"
+                                                        Style="{StaticResource SteamTitleBtn}"
+                                                        Width="22" Height="22"
+                                                        FontSize="10"
+                                                        Background="#BB171D25"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top"
+                                                        Margin="6"
+                                                        Tag="{Binding}"
+                                                        Click="LibraryRemoveGame_Click"
+                                                        ToolTip="Remove game entry from library without touching files on disk" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- SUB-VIEW 1B: SELECTED GAME DETAIL PAGE (Responsive & Compressed Cleanly) -->
+                        <Grid x:Name="LibGameDetail" Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="LibGameDetailTransform" Y="0" />
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="190" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Hero Banner -->
+                            <Grid Grid.Row="0" Background="#14181F" ClipToBounds="True">
+                                <Image x:Name="GameCoverImage" Stretch="UniformToFill" Opacity="0.90" />
+                                <Border Background="{DynamicResource SteamHeroFadeBrush}" />
+
+                                <StackPanel VerticalAlignment="Bottom" Margin="18,0,18,12">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="SelectedGameTitleText" Text="Game Name" FontSize="23" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Effect>
+                                                <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="1" Opacity="0.75" />
+                                            </TextBlock.Effect>
+                                        </TextBlock>
+                                        <Border x:Name="PatchStatusBadge" Background="#213D1C" CornerRadius="3" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="PatchStatusText" Text="ORIGINAL" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="SelectedGamePathText" Text="" FontSize="11" Foreground="#B4BCC6" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Iconic Modern Steam Game Action Bar (Responsive DockPanel) -->
+                            <Border Grid.Row="1" Background="#D9242A33" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,1" Padding="14,9">
+                                <DockPanel LastChildFill="False">
+                                    <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                        <Button x:Name="LaunchGameBtn" Content="▶ PLAY" Style="{StaticResource SteamPlayButton}" Height="36" MinWidth="104" Margin="0,0,8,0" Click="LaunchGameBtn_Click" ToolTip="Launch this game directly or via ColdClientLoader" />
+                                        <Button x:Name="SmartPatchBtn" Content="⚡ PATCH" Style="{StaticResource SteamBlueButton}" Height="36" MinWidth="98" Margin="0,0,16,0" Click="SmartPatchBtn_Click" ToolTip="Backup originals, deploy the built-in GBE Fork DLLs and generate all config files" />
+
+                                        <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                            <TextBlock Text="PLAY TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock x:Name="HeroPlaytimeText" Text="0m" FontSize="12" FontWeight="SemiBold" Foreground="#EBECEF" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                            <TextBlock Text="DLCS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock x:Name="DetectedDlcCountText" Text="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="JOURNAL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock x:Name="JournalSummaryText" Text="Clean" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </WrapPanel>
+
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                        <Button Content="📁" Style="{StaticResource SteamSquareIconButton}" Margin="0,0,6,0" Click="OpenGameDirBtn_Click" ToolTip="Open the game installation folder in Windows Explorer" />
+                                        <Button x:Name="RestoreOriginalBtn" Content="↺" Style="{StaticResource SteamDangerButton}" Width="32" Height="32" Padding="0" FontSize="14" Click="RestoreOriginalBtn_Click" ToolTip="Restore all original backed-up files and cleanly remove Robin Hood changes" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Quick Game Setup Strip -->
+                            <Border Grid.Row="2" Background="#1A1F26" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="108" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="195" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                        <TextBlock x:Name="LblAppId" Text="Steam AppID" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" />
+                                        <TextBox x:Name="AppIdTextBox" Style="{StaticResource SteamTextBox}" Height="26" MinHeight="26" TextChanged="AppIdTextBox_TextChanged" ToolTip="Numeric Steam AppID written to steam_appid.txt for game identification and LAN play" />
+                                    </StackPanel>
+
+                                    <Button x:Name="AutoIdentifyBtn" Grid.Column="1" Content="🔍 Fetch" Style="{StaticResource SteamGhostButton}" Height="26" VerticalAlignment="Bottom" Margin="0,0,10,0" Click="AutoIdentifyBtn_Click" ToolTip="Auto-detect Steam AppID, cover art, DLC list and supported languages from Steam Store" />
+
+                                    <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                                        <TextBlock x:Name="LblPatchMode" Text="Patch Mode" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" />
+                                        <ComboBox x:Name="PatchModeCombo" Style="{StaticResource SteamComboBox}" Height="26" SelectionChanged="PatchModeCombo_SelectionChanged" ToolTip="Choose Experimental for Shift+Tab overlay, Regular Stable without overlay, or ColdClientLoader for zero DLL overwrite">
+                                            <ComboBoxItem Content="Experimental + Overlay" Tag="0" />
+                                            <ComboBoxItem Content="Regular Stable" Tag="1" />
+                                            <ComboBoxItem Content="ColdClientLoader" Tag="2" />
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Bottom" Margin="0,0,8,0">
+                                        <TextBlock x:Name="DetectedDllsSummaryText" Text="DLLs: 0" FontSize="10.5" Foreground="{DynamicResource AccentSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="DetectedExeText" Text="EXE: None" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                    </StackPanel>
+
+                                    <Button x:Name="PickExeBtn" Grid.Column="4" Content="🎯 EXE" Style="{StaticResource SteamGhostButton}" Height="26" VerticalAlignment="Bottom" Click="PickExeBtn_Click" ToolTip="Manually choose the main game .exe used by Play and ColdClientLoader" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Launch Arguments & Run as Administrator Strip (Auto-Saved) -->
+                            <Border Grid.Row="3" Background="#171C23" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="LblLaunchArgs" Grid.Column="0" Text="Launch Arguments" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBox x:Name="GameLaunchArgsBox" Grid.Column="1" Style="{StaticResource SteamTextBox}" Height="24" MinHeight="24" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Margin="0,0,14,0" TextChanged="GameLaunchOption_Changed" ToolTip="Optional command-line flags passed when clicking Play, for example -dx11 -windowed" />
+                                    <CheckBox x:Name="GameRunAsAdminCheck" Grid.Column="2" Content="Run as Administrator" Style="{StaticResource SteamToggleSwitch}" Margin="0" FontSize="11.5" Checked="GameLaunchOption_ImmediateChanged" Unchecked="GameLaunchOption_ImmediateChanged" ToolTip="Prompt UAC elevation when launching this game" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Activity Log (with Persistent Animated Eye Hide/Show Toggle) -->
+                            <Grid Grid.Row="4" Margin="14,10,14,12">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ConsoleHeaderText" Grid.Column="0" Text="ACTIVITY" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button
+                                                Style="{StaticResource SteamGhostButton}"
+                                                Width="28" Height="22" MinHeight="22" Padding="0"
+                                                Margin="0,0,6,0"
+                                                Click="ToggleConsoleBtn_Click"
+                                                ToolTip="Hide or show the Activity console; preference is saved automatically">
+                                            <Grid Width="16" Height="16" RenderTransformOrigin="0.5,0.5">
+                                                <Grid.RenderTransform>
+                                                    <ScaleTransform x:Name="EyeIconScale" ScaleX="1" ScaleY="1" />
+                                                </Grid.RenderTransform>
+                                                <Path x:Name="EyeOutlinePath"
+                                                      Data="M 1,8 C 3.2,4.2 5.5,3 8,3 C 10.5,3 12.8,4.2 15,8 C 12.8,11.8 10.5,13 8,13 C 5.5,13 3.2,11.8 1,8 Z"
+                                                      Stroke="{DynamicResource TextPrimaryBrush}"
+                                                      StrokeThickness="1.35"
+                                                      Fill="Transparent" />
+                                                <Ellipse x:Name="EyePupilDot"
+                                                         Width="4.4" Height="4.4"
+                                                         Fill="{DynamicResource AccentPrimaryBrush}"
+                                                         HorizontalAlignment="Center"
+                                                         VerticalAlignment="Center" />
+                                                <Path x:Name="EyeSlashPath"
+                                                      Data="M 2.2,13.8 L 13.8,2.2"
+                                                      Stroke="{DynamicResource DangerBrush}"
+                                                      StrokeThickness="1.6"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      Opacity="0"
+                                                      RenderTransformOrigin="0.5,0.5">
+                                                    <Path.RenderTransform>
+                                                        <ScaleTransform x:Name="EyeSlashScale" ScaleX="0" ScaleY="0" />
+                                                    </Path.RenderTransform>
+                                                </Path>
+                                            </Grid>
+                                        </Button>
+                                        <Button x:Name="ClearLogBtn" Content="Clear" Style="{StaticResource SteamGhostButton}" MinHeight="22" Padding="8,2" FontSize="10.5" Click="ClearLogBtn_Click" ToolTip="Clear all log entries from the console" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBox x:Name="ConsoleLogBox"
+                                         Grid.Row="1"
+                                         IsReadOnly="True"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         VerticalContentAlignment="Top"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Background="#14181E"
+                                         Foreground="#B9D7F0"
+                                         BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                         BorderThickness="1"
+                                         FontFamily="Cascadia Mono, Consolas"
+                                         FontSize="11.5"
+                                         Padding="8">
+                                    <TextBox.RenderTransform>
+                                        <TranslateTransform x:Name="ConsoleBoxTransform" Y="0" />
+                                    </TextBox.RenderTransform>
+                                </TextBox>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- ==================== PAGE 2: USER-FRIENDLY LAN & VPN MULTIPLAYER HUB ==================== -->
+                <Grid x:Name="PageLan" Visibility="Collapsed" Margin="24,14,24,14">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageLanTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="LanHeaderTitle" Text="LAN &amp; VPN MULTIPLAYER" FontSize="17" FontWeight="Bold" />
+                            <TextBlock x:Name="LanTargetHintText" Text="Synced to Global Default Profile" FontSize="11" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="LanAutoSaveBadge" Text="✓ Auto-saved" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Opacity="0" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <Button x:Name="LanRefreshBtn" Content="🔄 Refresh IP" Style="{StaticResource SteamGhostButton}" Click="LanRefreshBtn_Click" ToolTip="Re-scan active Radmin VPN, ZeroTier, Hamachi and local Wi-Fi/Ethernet adapters" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Top Live Network Identity & Lobby Card -->
+                    <Border Grid.Row="1" Style="{StaticResource SteamCard}" Margin="0,0,0,12" Padding="16,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <Border Background="#213D1C" CornerRadius="3" Padding="7,2" Margin="0,0,10,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse x:Name="LanStatusDot" Width="7" Height="7" Fill="#59BF40" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock x:Name="LanNetworkKindText" Text="DETECTING..." FontSize="10" FontWeight="Bold" Foreground="#59BF40" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="YOUR ACTIVE IP ADDRESS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <WrapPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LanPrimaryIpText" Text="0.0.0.0" FontFamily="Cascadia Mono, Consolas" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ComboBox x:Name="LanAdapterCombo" Style="{StaticResource SteamComboBox}" Width="210" Margin="0,0,8,0" SelectionChanged="LanAdapterCombo_SelectionChanged" ToolTip="Switch between detected Radmin VPN, ZeroTier, Hamachi or local network adapters" />
+                                    <Button x:Name="LanCopyIpBtn" Content="📋 Copy IP" Style="{StaticResource SteamGhostButton}" Height="28" Click="LanCopyIpBtn_Click" ToolTip="Copy your active IP address to clipboard so friends can add you" />
+                                </WrapPanel>
+                            </StackPanel>
+
+                            <Button x:Name="JoinLobbyBtn" Grid.Column="1" Content="🌐 Launch Lobby Connect" Style="{StaticResource SteamPlayButton}" Height="38" Padding="16,0" VerticalAlignment="Center" Click="JoinLobbyBtn_Click" ToolTip="Open the built-in GBE Fork lobby_connect tool to discover and join friends over LAN or Radmin VPN" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Bottom Split: Left Friend Peers List | Right Multiplayer Rules -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left Card: Easy Friend / Peer IP Manager -->
+                        <Border Grid.Column="0" Style="{StaticResource SteamCard}">
+                            <DockPanel>
+                                <TextBlock x:Name="LanPeersHeaderText" DockPanel.Dock="Top" Text="CONNECTED PEERS &amp; BROADCAST IPS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+
+                                <!-- Quick Add Friend IP Row -->
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="LanNewPeerBox" Grid.Column="0" Style="{StaticResource SteamTextBox}" KeyDown="LanNewPeerBox_KeyDown" ToolTip="Enter a friend Radmin VPN IP like 26.x.x.x, local IP or domain and press Enter" />
+                                    <Button x:Name="LanAddPeerBtn" Grid.Column="2" Content="+ Add Peer" Style="{StaticResource SteamBlueButton}" Padding="12,4" Click="LanAddPeerBtn_Click" ToolTip="Add this friend IP to custom_broadcasts.txt for direct multiplayer discovery" />
+                                </Grid>
+
+                                <!-- Visual List of Added Friend IPs -->
+                                <ListBox x:Name="LanPeersListBox"
+                                         Background="#16191E"
+                                         BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                         BorderThickness="1"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{Binding PingColorHex}" VerticalAlignment="Center" Margin="2,0,9,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Address}" FontFamily="Cascadia Mono, Consolas" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <Border Grid.Column="2" Background="#1D232C" BorderBrush="#2C3542" BorderThickness="1" CornerRadius="2" Padding="6,1.5" Margin="8,0,6,0" VerticalAlignment="Center" ToolTip="Live ICMP ping latency to this friend peer">
+                                                    <TextBlock Text="{Binding PingText}" FontFamily="Cascadia Mono, Consolas" FontSize="10" FontWeight="Bold" Foreground="{Binding PingColorHex}" />
+                                                </Border>
+                                                <Border Grid.Column="3" Background="#232A34" CornerRadius="2" Padding="6,1.5" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Foreground="#66C0F4" />
+                                                </Border>
+                                                <Button Grid.Column="4" Content="✕" Style="{StaticResource SteamTitleBtn}" Width="24" Height="22" FontSize="10" Tag="{Binding}" Click="LanRemovePeerBtn_Click" ToolTip="Remove this peer IP from broadcast list" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Right Card: Clean LAN & Invite Rules -->
+                        <Border Grid.Column="2" Style="{StaticResource SteamCard}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock x:Name="LanRulesHeaderText" Text="MULTIPLAYER &amp; INVITE RULES" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+
+                                    <CheckBox x:Name="CfgDisableLanOnly" Content="Allow External Internet &amp; VPN" Style="{StaticResource SteamToggleSwitch}" Checked="LanField_ImmediateChanged" Unchecked="LanField_ImmediateChanged" ToolTip="Allows connecting outside your local subnet; required for Radmin VPN, ZeroTier, Hamachi and online tunnels" />
+                                    <CheckBox x:Name="CfgAutoAcceptAnyInvite" Content="Auto-Accept Invites From Anyone" Style="{StaticResource SteamToggleSwitch}" Checked="LanField_ImmediateChanged" Unchecked="LanField_ImmediateChanged" ToolTip="Automatically accepts incoming multiplayer game invitations without requiring Shift+Tab" />
+                                    <CheckBox x:Name="CfgShareLeaderboards" Content="Share Leaderboards Over LAN" Style="{StaticResource SteamToggleSwitch}" Checked="LanField_ImmediateChanged" Unchecked="LanField_ImmediateChanged" ToolTip="Synchronizes leaderboard scores between players on the same LAN or VPN session" />
+                                    <CheckBox x:Name="CfgOfflineMode" Content="Offline Mode" Style="{StaticResource SteamToggleSwitch}" Checked="LanField_ImmediateChanged" Unchecked="LanField_ImmediateChanged" ToolTip="Forces the emulator into offline mode and hides network lobbies from other players" />
+                                    <CheckBox x:Name="CfgDisableNetworking" Content="Disable Steam Networking" Style="{StaticResource SteamToggleSwitch}" Checked="LanField_ImmediateChanged" Unchecked="LanField_ImmediateChanged" ToolTip="Completely blocks emulator network sockets for strictly single-player testing" />
+
+                                    <Grid Margin="0,10,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="LAN Listen Port" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgListenPort" Style="{StaticResource SteamTextBox}" TextChanged="LanField_TextChanged" ToolTip="UDP/TCP port used by the emulator for LAN discovery; all friends must share the same port" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="Allowed SteamID64 Invite List" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,3" />
+                                    <TextBox x:Name="CfgAutoAcceptIds" Style="{StaticResource SteamTextBox}" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top" TextChanged="LanField_TextChanged" ToolTip="Specific friend SteamID64 numbers to auto-accept invites from when Auto-Accept Anyone is off, one per line" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- ==================== PAGE 3: FULL-WIDTH ADVANCED CONFIG & TOOLS ==================== -->
+                <Grid x:Name="PageAdvanced" Visibility="Collapsed" Margin="24,14,24,14">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageAdvancedTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="AdvHeaderTitle" Text="ADVANCED CONFIG &amp; TOOLS" FontSize="17" FontWeight="Bold" />
+                            <TextBlock x:Name="AdvTargetHintText" Text="Editing Global Default Profile" FontSize="11" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock x:Name="AdvAutoSaveBadge" Grid.Column="1" Text="✓ Auto-saved" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Opacity="0" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Left Vertical Category Rail -->
+                            <Border Grid.Column="0" Background="#1B1F26" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10,12">
+                                <StackPanel>
+                                    <RadioButton x:Name="AdvTabCore" Content="Core &amp; Tickets" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" IsChecked="True" Tag="Core" Checked="AdvCategory_Checked" ToolTip="Auth tickets, playtime tracking, stats behavior and Steam hardware emulation" />
+                                    <RadioButton x:Name="AdvTabDlc" Content="DLC &amp; Controller" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Dlc" Checked="AdvCategory_Checked" ToolTip="DLC unlocker table, game branch settings and controller emulation" />
+                                    <RadioButton x:Name="AdvTabAch" Content="Achievements" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Ach" Checked="AdvCategory_Checked" ToolTip="Generate or import Steam achievements.json and stats.json files" />
+                                    <RadioButton x:Name="AdvTabCold" Content="ColdClient &amp; Mods" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Cold" Checked="AdvCategory_Checked" ToolTip="ColdClientLoader options, Stub DRM patcher, Extra DLLs and Workshop mods" />
+                                    <RadioButton x:Name="AdvTabOverlay" Content="Overlay &amp; Media" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Overlay" Checked="AdvCategory_Checked" ToolTip="Shift+Tab overlay HUD, FPS counter, toast styling, custom font and sounds" />
+                                    <RadioButton x:Name="AdvTabSaves" Content="Saves &amp; Playtime" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Saves" Checked="AdvCategory_Checked" ToolTip="Inspect save folders, backup saves as ZIP and view achievement progress" />
+                                    <RadioButton x:Name="AdvTabIni" Content="INI Preview" GroupName="AdvCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Ini" Checked="AdvCategory_Checked" ToolTip="Preview exact generated configs.user.ini, configs.main.ini and configs.overlay.ini" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Right Advanced Content Host -->
+                            <Grid Grid.Column="1" Margin="20,16">
+
+                                <!-- ADV PANEL 1: CORE & TICKETS -->
+                                <ScrollViewer x:Name="AdvPanelCore" Visibility="Visible" VerticalScrollBarVisibility="Auto">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="AUTH &amp; PLAYTIME" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                            <CheckBox x:Name="CfgNewAppTicket" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Modern Auth Ticket" Style="{StaticResource SteamToggleSwitch}" ToolTip="Generates modern Steam authentication tickets required by most recent games" />
+                                            <CheckBox x:Name="CfgGcToken" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Embed GC Token" Style="{StaticResource SteamToggleSwitch}" ToolTip="Embeds a Game Coordinator token inside auth tickets for multiplayer backends" />
+                                            <CheckBox x:Name="CfgRecordPlaytime" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Record Playtime" Style="{StaticResource SteamToggleSwitch}" ToolTip="Tracks your total session playtime inside playtime.txt" />
+                                            <CheckBox x:Name="CfgPauseUnfocused" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Pause Playtime When Unfocused" Style="{StaticResource SteamToggleSwitch}" ToolTip="Pauses the playtime counter whenever the game window is minimized or unfocused" />
+                                            <CheckBox x:Name="CfgAllowUnknownStats" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Allow Unknown Stats" Style="{StaticResource SteamToggleSwitch}" ToolTip="Allows saving game stats that were not pre-defined inside stats.json" />
+                                            <CheckBox x:Name="CfgSaveOnlyHigherStat" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Prevent Stat Overlay Spam" Style="{StaticResource SteamToggleSwitch}" ToolTip="Only triggers progress popups when a stat value strictly increases" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="COMPATIBILITY &amp; HARDWARE" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                            <CheckBox x:Name="CfgPreownedIds" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Enable Steam Pre-Owned IDs" Style="{StaticResource SteamToggleSwitch}" ToolTip="Reports pre-owned AppIDs for Source engine and legacy Valve games" />
+                                            <CheckBox x:Name="CfgAchBypass" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Achievements Bypass" Style="{StaticResource SteamToggleSwitch}" ToolTip="Forces achievement unlock checks to succeed in games with strict validation" />
+                                            <CheckBox x:Name="CfgForceHttpSuccess" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Force SteamHTTP Success" Style="{StaticResource SteamToggleSwitch}" ToolTip="Returns fake HTTP 200 responses to prevent hangs when games call offline endpoints" />
+
+                                            <TextBlock Text="Steam Hardware Type" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,3" />
+                                            <ComboBox x:Name="CfgHardwareType" Style="{StaticResource SteamComboBox}" SelectionChanged="AdvField_ImmediateChanged" ToolTip="Emulate a standard desktop PC, Steam Deck, Steam Machine or Steam Frame">
+                                                <ComboBoxItem Content="0 — Standard PC" />
+                                                <ComboBoxItem Content="1 — Steam Deck" />
+                                                <ComboBoxItem Content="2 — Steam Machine" />
+                                                <ComboBoxItem Content="3 — Steam Frame" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- ADV PANEL 2: DLC & CONTROLLER -->
+                                <Grid x:Name="AdvPanelDlc" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="240" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="BRANCH &amp; CONTROLLER" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                        <TextBlock Text="Branch Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                        <TextBox x:Name="CfgBranchName" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" Margin="0,0,0,10" ToolTip="Steam branch name reported to the game; usually public" />
+                                        <CheckBox x:Name="CfgIsBetaBranch" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Report as Beta Branch" Style="{StaticResource SteamToggleSwitch}" ToolTip="Tells the game it is running on a Steam beta branch" />
+                                        <CheckBox x:Name="CfgUnlockAllDlcs" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Unlock All DLCs" Style="{StaticResource SteamToggleSwitch}" ToolTip="Reports every queried DLC AppID as owned by the player" />
+                                        <CheckBox x:Name="CfgEnableSteamInput" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Force Enable SteamInput" Style="{StaticResource SteamToggleSwitch}" ToolTip="Forces SteamInput gamepad emulation on for controllers" />
+                                        <CheckBox x:Name="CfgCreateCloudDir" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Create Cloud Save Dir" Style="{StaticResource SteamToggleSwitch}" ToolTip="Automatically creates the local remote cloud save directory" />
+
+                                        <TextBlock Text="Controller Type" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,3" />
+                                        <ComboBox x:Name="CfgControllerType" Style="{StaticResource SteamComboBox}" SelectionChanged="AdvField_ImmediateChanged" ToolTip="Gamepad button glyphs and controller profile reported to the game">
+                                            <ComboBoxItem Content="XBOX360" />
+                                            <ComboBoxItem Content="XBOXONE" />
+                                            <ComboBoxItem Content="PS4" />
+                                            <ComboBoxItem Content="PS5" />
+                                            <ComboBoxItem Content="PS3" />
+                                            <ComboBoxItem Content="SWITCH" />
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <DockPanel Grid.Column="2">
+                                        <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="DLC LIST" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <Button x:Name="ResolveDlcNamesBtn" Content="✨ Resolve" Style="{StaticResource SteamGhostButton}" MinHeight="24" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="ResolveDlcNamesBtn_Click" ToolTip="Fetch real DLC names from Steam Store for all AppIDs in the table" />
+                                                <Button Content="+ Add" Style="{StaticResource SteamGhostButton}" MinHeight="24" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="AddDlcRow_Click" ToolTip="Add a manual DLC AppID row" />
+                                                <Button Content="- Remove" Style="{StaticResource SteamDangerButton}" MinHeight="24" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="RemoveDlcRow_Click" ToolTip="Remove the selected DLC row" />
+                                                <Button Content="🗑 Clear" Style="{StaticResource SteamDangerButton}" MinHeight="24" Padding="8,2" FontSize="10.5" Click="ClearDlcsBtn_Click" ToolTip="Clear all DLC entries from this table" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <DataGrid x:Name="DlcDataGrid" CellEditEnding="DlcDataGrid_CellEditEnding"
+                                                  AutoGenerateColumns="False"
+                                                  CanUserAddRows="False"
+                                                  Background="#16191E"
+                                                  Foreground="#EBECEF"
+                                                  RowBackground="#1D2229"
+                                                  AlternatingRowBackground="#21262E"
+                                                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                  GridLinesVisibility="Horizontal"
+                                                  HorizontalGridLinesBrush="#2B313B"
+                                                  HeadersVisibility="Column">
+                                            <DataGrid.Columns>
+                                                <DataGridCheckBoxColumn Header="Active" Binding="{Binding Enabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="56" />
+                                                <DataGridTextColumn Header="DLC AppID" Binding="{Binding Id, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="105" />
+                                                <DataGridTextColumn Header="DLC Name" Binding="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </DockPanel>
+                                </Grid>
+
+                                <!-- ADV PANEL 3: ACHIEVEMENTS -->
+                                <DockPanel x:Name="AdvPanelAch" Visibility="Collapsed">
+                                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="ACHIEVEMENTS &amp; STATS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="FetchAchievementsBtn" Content="⬇ Generate JSON" Style="{StaticResource SteamBlueButton}" Margin="0,0,6,0" Click="FetchAchievementsBtn_Click" ToolTip="Download achievement definitions and icons from Steam into steam_settings" />
+                                            <Button Content="📥 Import JSON" Style="{StaticResource SteamGhostButton}" Click="ImportAchievementsJsonBtn_Click" ToolTip="Import an existing achievements.json or stats.json file into the game" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <DataGrid x:Name="AchievementsDataGrid"
+                                              AutoGenerateColumns="False"
+                                              IsReadOnly="True"
+                                              Background="#16191E"
+                                              Foreground="#EBECEF"
+                                              RowBackground="#1D2229"
+                                              AlternatingRowBackground="#21262E"
+                                              BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                              GridLinesVisibility="Horizontal"
+                                              HorizontalGridLinesBrush="#2B313B"
+                                              HeadersVisibility="Column">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Status" Binding="{Binding StatusBadge}" Width="80" />
+                                            <DataGridTextColumn Header="API Name" Binding="{Binding ApiName}" Width="165" />
+                                            <DataGridTextColumn Header="Display Name" Binding="{Binding DisplayName}" Width="190" />
+                                            <DataGridTextColumn Header="Global %" Binding="{Binding PercentFormatted}" Width="75" />
+                                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+
+                                <!-- ADV PANEL 4: COLDCLIENT & MODS -->
+                                <ScrollViewer x:Name="AdvPanelCold" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="COLDCLIENT LOADER" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                            <CheckBox x:Name="CfgColdForceClient" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Force Inject steamclient" Style="{StaticResource SteamToggleSwitch}" ToolTip="Forces ColdClientLoader to inject steamclient DLL into the game process at startup" />
+                                            <CheckBox x:Name="CfgColdForceOverlay" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Force Inject GameOverlayRenderer" Style="{StaticResource SteamToggleSwitch}" ToolTip="Forces loading of the Steam overlay renderer inside ColdClientLoader mode" />
+                                            <CheckBox x:Name="CfgColdInjectStubDrm" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Inject Stub DRM Patcher" Style="{StaticResource SteamToggleSwitch}" ToolTip="Injects experimental SteamStub DRM unpacker in memory for protected executables" />
+                                            <CheckBox x:Name="CfgDeployLegacySteamDll" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Deploy Legacy Steam.dll" Style="{StaticResource SteamToggleSwitch}" ToolTip="Copies legacy Steam.dll needed by older 32-bit Steam titles" />
+
+                                            <TextBlock Text="Persistence Mode" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,3" />
+                                            <ComboBox x:Name="CfgColdPersistence" Style="{StaticResource SteamComboBox}" SelectionChanged="AdvField_ImmediateChanged" Margin="0,0,0,10" ToolTip="Mode 0 spawns normally, Mode 1 keeps loader alive, Mode 2 simulates running steam.exe for launcher games">
+                                                <ComboBoxItem Content="0 — Standard Spawn" />
+                                                <ComboBoxItem Content="1 — Keep Loader" />
+                                                <ComboBoxItem Content="2 — steam.exe Sim" />
+                                            </ComboBox>
+
+                                            <TextBlock Text="Command Line Args" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgColdArgs" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" Margin="0,0,0,10" ToolTip="Optional launch arguments passed to the game executable by ColdClientLoader" />
+
+                                            <TextBlock Text="Purchased Keys" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgPurchasedKeys" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" AcceptsReturn="True" Height="62" VerticalContentAlignment="Top" ToolTip="CD-keys written to purchased_keys.txt in appid=KEY format for games requesting legacy keys" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="EXTRA DLLS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <Button Content="+ DLL" Style="{StaticResource SteamGhostButton}" MinHeight="22" Padding="7,2" FontSize="10.5" Margin="0,0,5,0" Click="AddExtraDllBtn_Click" ToolTip="Add a custom mod or fix DLL to auto-load alongside the emulator" />
+                                                    <Button Content="- Remove" Style="{StaticResource SteamDangerButton}" MinHeight="22" Padding="7,2" FontSize="10.5" Click="RemoveExtraDllBtn_Click" ToolTip="Remove selected DLL from extra load list" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <ListBox x:Name="ExtraDllsListBox" Height="88" Background="#16191E" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,0,12">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel>
+                                                            <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,8,0" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" />
+                                                            <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" />
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+
+                                            <TextBlock Text="WORKSHOP MOD SCAFFOLD" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="105" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="ModIdInputBox" Grid.Column="0" Style="{StaticResource SteamTextBox}" ToolTip="Numeric Steam Workshop Mod ID" />
+                                                <TextBox x:Name="ModTitleInputBox" Grid.Column="2" Style="{StaticResource SteamTextBox}" ToolTip="Display title for this Workshop mod entry" />
+                                                <Button Grid.Column="4" Content="+ Mod" Style="{StaticResource SteamGhostButton}" Padding="8,4" FontSize="11" Click="CreateModScaffoldBtn_Click" ToolTip="Create local Workshop mod folder and register it inside mods.json" />
+                                            </Grid>
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Depots" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="CfgDepots" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top" ToolTip="Steam Depot IDs written to depots.txt, one per line" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="App Paths" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="CfgAppPaths" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top" ToolTip="Custom AppID folder mappings written to app::paths section" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- ADV PANEL 5: OVERLAY & MEDIA -->
+                                <ScrollViewer x:Name="AdvPanelOverlay" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="IN-GAME OVERLAY &amp; HUD" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                            <CheckBox x:Name="CfgEnableOverlay" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Enable Experimental Overlay" Style="{StaticResource SteamToggleSwitch}" ToolTip="Enables Shift+Tab in-game overlay for friends, LAN invites and achievement toasts" />
+                                            <CheckBox x:Name="CfgAlwaysShowFps" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Always Show FPS Counter" Style="{StaticResource SteamToggleSwitch}" ToolTip="Displays a live frame-rate counter on screen while playing" />
+                                            <CheckBox x:Name="CfgAlwaysShowFrametime" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Always Show Frametime" Style="{StaticResource SteamToggleSwitch}" ToolTip="Displays live frame time in milliseconds alongside the HUD" />
+                                            <CheckBox x:Name="CfgAlwaysShowPlaytime" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Always Show Session Playtime" Style="{StaticResource SteamToggleSwitch}" ToolTip="Displays elapsed session duration inside the in-game HUD" />
+                                            <CheckBox x:Name="CfgEnableScreenshot" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Enable Screenshot Hotkey" Style="{StaticResource SteamToggleSwitch}" ToolTip="Allows capturing in-game screenshots using F12" />
+                                            <CheckBox x:Name="CfgDisableWarnings" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Hide Startup Warnings" Style="{StaticResource SteamToggleSwitch}" ToolTip="Suppresses emulator startup warning banners inside the overlay" />
+                                            <CheckBox x:Name="CfgDisableAchProgress" Checked="AdvField_ImmediateChanged" Unchecked="AdvField_ImmediateChanged" Content="Disable Achievement Progress Popups" Style="{StaticResource SteamToggleSwitch}" ToolTip="Hides incremental stat progress notifications while keeping final unlock popups" />
+
+                                            <Grid Margin="0,10,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Overlay Hotkey" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="CfgOverlayHotkey" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" ToolTip="Key combination to open the in-game overlay, default shift + tab" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Hook Delay Sec" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="CfgHookDelay" Style="{StaticResource SteamTextBox}" TextChanged="AdvField_TextChanged" ToolTip="Seconds to wait before hooking DirectX/Vulkan; increase to 2-5 if a game crashes on startup" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock Text="CUSTOM OVERLAY FONT" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,4,0,4" />
+                                            <DockPanel Margin="0,0,0,12">
+                                                <Button DockPanel.Dock="Right" Content="Pick Font" Style="{StaticResource SteamGhostButton}" Padding="9,4" FontSize="11" Margin="6,0,0,0" Click="PickFontBtn_Click" ToolTip="Choose a custom .ttf or .otf font for the in-game overlay" />
+                                                <TextBox x:Name="CfgFontOverrideBox" Style="{StaticResource SteamTextBox}" IsReadOnly="True" />
+                                            </DockPanel>
+
+                                            <TextBlock Text="NOTIFICATION SOUNDS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,2,0,4" />
+                                            <TextBlock Text="Achievement Unlock Sound" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <DockPanel Margin="0,0,0,8">
+                                                <Button DockPanel.Dock="Right" Content="▶" Style="{StaticResource SteamGhostButton}" Padding="9,4" FontSize="11" Margin="5,0,0,0" Click="TestAchSoundBtn_Click" ToolTip="Preview the achievement notification sound" />
+                                                <Button DockPanel.Dock="Right" Content="Pick WAV" Style="{StaticResource SteamGhostButton}" Padding="9,4" FontSize="11" Margin="6,0,0,0" Click="PickAchSoundBtn_Click" ToolTip="Choose a custom .wav file played when unlocking achievements" />
+                                                <TextBox x:Name="CfgAchSoundBox" Style="{StaticResource SteamTextBox}" IsReadOnly="True" />
+                                            </DockPanel>
+
+                                            <TextBlock Text="Friend Invitation Sound" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="▶" Style="{StaticResource SteamGhostButton}" Padding="9,4" FontSize="11" Margin="5,0,0,0" Click="TestFriendSoundBtn_Click" ToolTip="Preview the friend invite notification sound" />
+                                                <Button DockPanel.Dock="Right" Content="Pick WAV" Style="{StaticResource SteamGhostButton}" Padding="9,4" FontSize="11" Margin="6,0,0,0" Click="PickFriendSoundBtn_Click" ToolTip="Choose a custom .wav file played when receiving friend invites" />
+                                                <TextBox x:Name="CfgFriendSoundBox" Style="{StaticResource SteamTextBox}" IsReadOnly="True" />
+                                            </DockPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="NOTIFICATION PREVIEW" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                            <Border Background="#14181E" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Height="98" Padding="10" Margin="0,0,0,12">
+                                                <Border x:Name="LiveToastPreviewCard"
+                                                        Background="#1E2436"
+                                                        BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Padding="10,8"
+                                                        VerticalAlignment="Center"
+                                                        HorizontalAlignment="Center"
+                                                        MinWidth="260">
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="3" Background="{DynamicResource SteamBlueGradient}" Margin="0,0,10,0">
+                                                            <TextBlock Text="🏆" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock x:Name="LiveToastTitle" Text="Achievement Unlocked" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                            <TextBlock x:Name="LiveToastDesc" Text="First Victory — 42.5% unlock rate" FontSize="10.5" Foreground="#B8BCBF" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </Border>
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Achievement Position" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <ComboBox x:Name="CfgPosAchievement" Style="{StaticResource SteamComboBox}" SelectionChanged="AdvField_ImmediateChanged" ToolTip="Screen corner where achievement popups appear">
+                                                        <ComboBoxItem Content="bot_right" />
+                                                        <ComboBoxItem Content="bot_left" />
+                                                        <ComboBoxItem Content="bot_center" />
+                                                        <ComboBoxItem Content="top_right" />
+                                                        <ComboBoxItem Content="top_left" />
+                                                        <ComboBoxItem Content="top_center" />
+                                                    </ComboBox>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Notification Hex Color" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <DockPanel>
+                                                        <Border x:Name="NotifColorPreview" DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="3" Background="#1E2436" BorderBrush="#414A58" BorderThickness="1" Margin="6,0,0,0" />
+                                                        <TextBox x:Name="CfgNotifHexColor" Style="{StaticResource SteamTextBox}" TextChanged="CfgNotifHexColor_TextChanged" ToolTip="Hex color for notification popup background, e.g. #1E2436" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock x:Name="FontSizeLabel" Text="Font Size: 20 px" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,2" />
+                                            <Slider x:Name="CfgFontSizeSlider" Minimum="14" Maximum="32" Value="20" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="CfgSlider_ValueChanged" ToolTip="Overlay text size in pixels" />
+
+                                            <TextBlock x:Name="RoundingLabel" Text="Corner Rounding: 10 px" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,2" />
+                                            <Slider x:Name="CfgRoundingSlider" Minimum="0" Maximum="24" Value="10" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="CfgSlider_ValueChanged" ToolTip="Corner radius of notification popup cards" />
+
+                                            <TextBlock x:Name="DurationLabel" Text="Popup Duration: 7.0 s" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,2" />
+                                            <Slider x:Name="CfgDurationSlider" Minimum="2" Maximum="15" Value="7" IsSnapToTickEnabled="True" TickFrequency="0.5" ValueChanged="CfgSlider_ValueChanged" ToolTip="How many seconds achievement popups stay visible" />
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- ADV PANEL 6: SAVES & PLAYTIME -->
+                                <StackPanel x:Name="AdvPanelSaves" Visibility="Collapsed">
+                                    <TextBlock Text="ACTIVE SAVE DIRECTORY" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" />
+                                    <TextBlock x:Name="SaveDirPathText" Text="%AppData%\GSE Saves\" FontSize="12.5" Margin="0,4,0,16" TextWrapping="Wrap" />
+
+                                    <Grid Margin="0,0,0,18">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="20" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="RECORDED PLAYTIME" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" />
+                                            <TextBlock x:Name="PlaytimeValueText" Text="No game selected" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="ACHIEVEMENT PROGRESS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" />
+                                            <TextBlock x:Name="AchProgressText" Text="0 / 0 Unlocked — 0%" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,6" />
+                                            <ProgressBar x:Name="AchProgressBar" Style="{StaticResource SteamProgressBar}" Minimum="0" Maximum="100" Value="0" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <WrapPanel>
+                                        <Button x:Name="OpenGameSaveBtn" Content="📁 Browse Saves" Style="{StaticResource SteamBlueButton}" Margin="0,0,8,6" Click="OpenGameSaves_Click" ToolTip="Open this game save directory in Windows Explorer" />
+                                        <Button x:Name="BackupZipBtn" Content="🗜 Backup ZIP" Style="{StaticResource SteamGhostButton}" Margin="0,0,8,6" Click="BackupSavesZip_Click" ToolTip="Compress all save files for this game into a portable ZIP archive" />
+                                        <Button x:Name="OpenGlobalSaveBtn" Content="🌐 Global Saves" Style="{StaticResource SteamGhostButton}" Margin="0,0,8,6" Click="OpenGlobalGseSaves_Click" ToolTip="Open the global GSE Saves root directory in AppData" />
+                                        <Button x:Name="RefreshSavesBtn" Content="🔄 Refresh" Style="{StaticResource SteamGhostButton}" Margin="0,0,0,6" Click="RefreshSavesInfo_Click" ToolTip="Reload playtime and unlocked achievement counters from disk" />
+                                    </WrapPanel>
+                                </StackPanel>
+
+                                <!-- ADV PANEL 7: INI PREVIEW -->
+                                <DockPanel x:Name="AdvPanelIni" Visibility="Collapsed">
+                                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="GENERATED INI OUTPUT" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="🔄 Refresh" Style="{StaticResource SteamGhostButton}" MinHeight="22" Padding="8,2" FontSize="10.5" Click="RefreshIniPreviewBtn_Click" ToolTip="Regenerate live INI preview from current settings" />
+                                    </Grid>
+                                    <TextBox x:Name="LiveIniPreviewBox"
+                                             IsReadOnly="True"
+                                             TextWrapping="NoWrap"
+                                             VerticalContentAlignment="Top"
+                                             VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Auto"
+                                             Background="#14181E"
+                                             Foreground="#CBD5E1"
+                                             BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                             FontFamily="Cascadia Mono, Consolas"
+                                             FontSize="11.5"
+                                             Padding="8" />
+                                </DockPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ==================== PAGE 4: FULL-WIDTH SUPPORT & AUTO-FIXES (100% BUILT-IN & UNIFORM) ==================== -->
+                <Grid x:Name="PageSupport" Visibility="Collapsed" Margin="28,16,28,14">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageSupportTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock x:Name="FixesHeaderTitle" Grid.Row="0" Text="SUPPORT &amp; AUTO-FIXES" FontSize="17" FontWeight="Bold" Margin="0,0,0,10" />
+
+                    <Border Grid.Row="1" Background="#1C2027" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Target: " FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="FixesTargetGameText" Grid.Column="1" Text="Select game folder on Fix" FontSize="11.5" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                            <Border Grid.Column="2" Background="#161A20" BorderBrush="#2E3542" BorderThickness="1" CornerRadius="3" Padding="8,2" VerticalAlignment="Center" ToolTip="Live automatic health check of overlay, registry, Epic EOS and conflicting crack files">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="SupportHealthDot" Width="7" Height="7" Fill="#66C0F4" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="SupportHealthText" Text="SELECT GAME" FontSize="10" FontWeight="Bold" Foreground="#8B929A" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="0,0,4,0">
+                            <Border Style="{StaticResource SteamCard}" Padding="14,12" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <Border Background="#16191E" BorderBrush="#2E343E" BorderThickness="1" CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+                                            <TextBlock Text="Failed to load steam overlay dll. — Error code: 126" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#F28B8B" TextTrimming="CharacterEllipsis" />
+                                        </Border>
+                                        <TextBlock x:Name="Fix1DescText" Text="Fixes Overlay DLL Error 126 and Shift+Tab issues." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#161A20" BorderBrush="#2C3440" BorderThickness="1" CornerRadius="3" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Fix1StatusText" Text="READY" FontSize="9.5" FontWeight="Bold" Foreground="#8B929A" />
+                                        </Border>
+                                        <Button x:Name="Fix1Btn" Content="🔧 Fix" Style="{StaticResource SteamBlueButton}" Width="92" Height="32" VerticalAlignment="Center" Click="FixOverlay126Btn_Click" ToolTip="Reversibly deploys Experimental DLL, lightweight steamclient stub and GameOverlayRenderer" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SteamCard}" Padding="14,12" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <Border Background="#16191E" BorderBrush="#2E343E" BorderThickness="1" CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+                                            <TextBlock Text="RegQueryValueExW Failed. — function result: 2 | error code: 0" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#F28B8B" TextTrimming="CharacterEllipsis" />
+                                        </Border>
+                                        <TextBlock x:Name="Fix2DescText" Text="Fixes RegQueryValueExW Error 2 and missing Steam registry keys." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#161A20" BorderBrush="#2C3440" BorderThickness="1" CornerRadius="3" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Fix2StatusText" Text="OK" FontSize="9.5" FontWeight="Bold" Foreground="#59BF40" />
+                                        </Border>
+                                        <Button x:Name="Fix2Btn" Content="🔧 Fix" Style="{StaticResource SteamBlueButton}" Width="92" Height="32" VerticalAlignment="Center" Click="FixRegQueryBtn_Click" ToolTip="Cleans conflicting crack files and initializes missing HKCU Steam registry values safely" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SteamCard}" Padding="14,12" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <Border Background="#16191E" BorderBrush="#2E343E" BorderThickness="1" CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+                                            <TextBlock Text="Failed to get OnlineFix interface." FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#F28B8B" TextTrimming="CharacterEllipsis" />
+                                        </Border>
+                                        <TextBlock x:Name="Fix3DescText" Text="Removes OnlineFix conflicts and applies Epic EOS emulator." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#161A20" BorderBrush="#2C3440" BorderThickness="1" CornerRadius="3" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Fix3StatusText" Text="CLEAN" FontSize="9.5" FontWeight="Bold" Foreground="#59BF40" />
+                                        </Border>
+                                        <Button x:Name="Fix3Btn" Content="🔧 Fix" Style="{StaticResource SteamBlueButton}" Width="92" Height="32" VerticalAlignment="Center" Click="FixOnlineFixInterfaceBtn_Click" ToolTip="Archives OnlineFix files and deploys the built-in Nemirtingas Epic Emulator with your persistent EpicId" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SteamCard}" Padding="14,12" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <Border Background="#16191E" BorderBrush="#2E343E" BorderThickness="1" CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+                                            <TextBlock Text="Eos_Connect" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#F28B8B" TextTrimming="CharacterEllipsis" />
+                                        </Border>
+                                        <TextBlock x:Name="Fix4DescText" Text="Fixes EOS_Connect errors using Nemirtingas Epic Emulator." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#161A20" BorderBrush="#2C3440" BorderThickness="1" CornerRadius="3" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Fix4StatusText" Text="NOT USED" FontSize="9.5" FontWeight="Bold" Foreground="#8B929A" />
+                                        </Border>
+                                        <Button x:Name="Fix4Btn" Content="🔧 Fix" Style="{StaticResource SteamBlueButton}" Width="92" Height="32" VerticalAlignment="Center" Click="FixEosConnectBtn_Click" ToolTip="Replaces EOSSDK-Win64-Shipping.dll with the built-in Nemirtingas Epic Emulator and generates nepice_settings" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SteamCard}" Padding="14,12" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <Border Background="#16191E" BorderBrush="#2E343E" BorderThickness="1" CornerRadius="3" Padding="10,6" Margin="0,0,0,6">
+                                            <TextBlock Text="Unsteam / OnlineFix Conflict — unable to find steam process" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#F28B8B" TextTrimming="CharacterEllipsis" />
+                                        </Border>
+                                        <TextBlock x:Name="Fix5DescText" Text="Archives conflicting Unsteam and OnlineFix proxy DLLs." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#161A20" BorderBrush="#2C3440" BorderThickness="1" CornerRadius="3" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Fix5StatusText" Text="CLEAN" FontSize="9.5" FontWeight="Bold" Foreground="#59BF40" />
+                                        </Border>
+                                        <Button x:Name="Fix5Btn" Content="🔧 Fix" Style="{StaticResource SteamBlueButton}" Width="92" Height="32" VerticalAlignment="Center" Click="FixUnsteamConflictBtn_Click" ToolTip="Scans ASCII and Unicode signatures to safely back up conflicting Unsteam and OnlineFix DLLs" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ==================== PAGE 5: FULL-WIDTH APP SETTINGS (100% AUTO DISPLAY — CLEAN!) ==================== -->
+                <Grid x:Name="PageSettings" Visibility="Collapsed" Margin="24,14,24,14">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageSettingsTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ThemesHeaderTitle" Grid.Column="0" Text="SETTINGS" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="SettingsAutoSaveBadge" Grid.Column="1" Text="✓ Auto-saved" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Opacity="0" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="#1B1F26" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10,12">
+                                <StackPanel>
+                                    <RadioButton x:Name="SetTabInterface" Content="Interface &amp; System" GroupName="SetCat" Style="{StaticResource SteamVerticalCategoryTab}" IsChecked="True" Tag="Interface" Checked="SettingsCategory_Checked" ToolTip="Change app language and Windows system tray behavior" />
+                                    <RadioButton x:Name="SetTabThemes" Content="Client Theme" GroupName="SetCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Themes" Checked="SettingsCategory_Checked" ToolTip="Switch between 8 Steam-inspired visual themes instantly" />
+                                    <RadioButton x:Name="SetTabAppIcon" Content="App Icon" GroupName="SetCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="AppIcon" Checked="SettingsCategory_Checked" ToolTip="Choose your custom Robin Hood app icon for the window, taskbar, tray and shortcuts" />
+                                    <RadioButton x:Name="SetTabApi" Content="Steam Web API" GroupName="SetCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Api" Checked="SettingsCategory_Checked" ToolTip="Optional Steam Web API key for full achievement icons and descriptions" />
+                                    <RadioButton x:Name="SetTabUpdates" Content="Updates &amp; Backup" GroupName="SetCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Updates" Checked="SettingsCategory_Checked" ToolTip="Check for verified Robin Hood updates and export or restore your app settings backup" />
+                                    <RadioButton x:Name="SetTabCredits" Content="Credits" GroupName="SetCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Credits" Checked="SettingsCategory_Checked" ToolTip="Development team, special thanks and emulator engine creators" />
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Grid.Column="1" Margin="24,18">
+                                <!-- SETTINGS PANEL 1: INTERFACE & SYSTEM (100% AUTO-SAVE) -->
+                                <StackPanel x:Name="SetPanelInterface" Visibility="Visible" MaxWidth="680" HorizontalAlignment="Stretch">
+                                    <TextBlock x:Name="LangSectionHeader" Text="INTERFACE" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+                                    <Grid Margin="0,2,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Language" FontSize="12.5" Foreground="#EBECEF" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="UiLanguageCombo" Grid.Column="1" Style="{StaticResource SteamComboBox}" Width="195" SelectionChanged="UiLanguageCombo_SelectionChanged" ToolTip="Choose the display language for Robin Hood without flipping layout direction">
+                                            <ComboBoxItem Content="🇺🇸 English" Tag="en" IsSelected="True" />
+                                            <ComboBoxItem Content="🇮🇷 فارسی" Tag="fa" />
+                                            <ComboBoxItem Content="🇷🇺 Русский" Tag="ru" />
+                                            <ComboBoxItem Content="🇸🇦 العربية" Tag="ar" />
+                                            <ComboBoxItem Content="🇪🇸 Español" Tag="es" />
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,16" />
+
+                                    <CheckBox x:Name="AppMinimizeToTrayCheck" Content="Minimize to Windows System Tray" Style="{StaticResource SteamToggleSwitch}" Checked="AppSettings_Changed" Unchecked="AppSettings_Changed" ToolTip="Hides Robin Hood into the Windows notification tray instead of taskbar when minimized" />
+                                </StackPanel>
+
+                                <!-- SETTINGS PANEL 2: CLIENT THEMES + AMBIENT TRANSPARENT BACKGROUNDS -->
+                                <ScrollViewer x:Name="SetPanelThemes" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel MaxWidth="760" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+                                        <TextBlock x:Name="ThemeSectionHeader" Text="CLIENT THEME" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,10" />
+                                        <UniformGrid Columns="4">
+                                            <Button Content="🎮 Steam Modern" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="SteamModern" Click="SelectTheme_Click" ToolTip="Modern Steam dark graphite slate palette" />
+                                            <Button Content="🌊 Classic Blue" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="SteamClassicBlue" Click="SelectTheme_Click" ToolTip="Classic deep Steam navy blue palette" />
+                                            <Button Content="🌑 Steam OLED" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="SteamOled" Click="SelectTheme_Click" ToolTip="Ultra-dark pitch charcoal theme for OLED screens" />
+                                            <Button Content="🏹 Robin Forest" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="RobinForest" Click="SelectTheme_Click" ToolTip="Forest archer green theme matched to the Robin Hood crest" />
+                                            <Button Content="💎 Sapphire" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="SteamSapphire" Click="SelectTheme_Click" ToolTip="Deep sapphire blue and sky accent palette" />
+                                            <Button Content="🔮 Obsidian" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="ObsidianViolet" Click="SelectTheme_Click" ToolTip="Dark obsidian purple accent palette" />
+                                            <Button Content="🔥 Crimson" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="CrimsonPulse" Click="SelectTheme_Click" ToolTip="Dark crimson red accent palette" />
+                                            <Button Content="☀ Solar Amber" Style="{StaticResource SteamGhostButton}" Height="36" Margin="4" Tag="SolarAmber" Click="SelectTheme_Click" ToolTip="Warm dark amber and gold accent palette" />
+                                        </UniformGrid>
+
+                                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="4,16,4,14" />
+
+                                        <UniformGrid Columns="3">
+                                            <Button x:Name="BgBtnNone" Style="{StaticResource SteamWallpaperCardButton}" Height="82" Margin="4" Tag="none" Click="SelectBackground_Click" ToolTip="Disable ambient wallpaper and use solid theme colors">
+                                                <Grid Background="#181D24">
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <TextBlock Text="⊘" FontSize="20" Foreground="#64748B" HorizontalAlignment="Center" />
+                                                        <TextBlock x:Name="BgNoneLabel" Text="None" FontSize="11" FontWeight="SemiBold" Foreground="#C5CBD3" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
+
+                                            <Button x:Name="BgBtnCastle" Style="{StaticResource SteamWallpaperCardButton}" Height="82" Margin="4" Tag="bg_ruined_castle" Click="SelectBackground_Click" ToolTip="Hooded Ranger overlooking ruined castle ambient backdrop">
+                                                <Grid>
+                                                    <Image Source="pack://application:,,,/Assets/Backgrounds/bg_ruined_castle.jpg" Stretch="UniformToFill" />
+                                                    <Border Background="#7A0B0F15" VerticalAlignment="Bottom" Padding="7,3">
+                                                        <TextBlock x:Name="BgCastleLabel" Text="Ruined Castle" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+
+                                            <Button x:Name="BgBtnFortress" Style="{StaticResource SteamWallpaperCardButton}" Height="82" Margin="4" Tag="bg_misty_fortress" Click="SelectBackground_Click" ToolTip="Ranger and raven overlooking misty fortress ambient backdrop">
+                                                <Grid>
+                                                    <Image Source="pack://application:,,,/Assets/Backgrounds/bg_misty_fortress.jpg" Stretch="UniformToFill" />
+                                                    <Border Background="#7A0B0F15" VerticalAlignment="Bottom" Padding="7,3">
+                                                        <TextBlock x:Name="BgFortressLabel" Text="Misty Fortress" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+
+                                            <Button x:Name="BgBtnBanner" Style="{StaticResource SteamWallpaperCardButton}" Height="82" Margin="4" Tag="bg_war_banner" Click="SelectBackground_Click" ToolTip="Weathered Robin Hood war banner ambient backdrop">
+                                                <Grid>
+                                                    <Image Source="pack://application:,,,/Assets/Backgrounds/bg_war_banner.jpg" Stretch="UniformToFill" />
+                                                    <Border Background="#7A0B0F15" VerticalAlignment="Bottom" Padding="7,3">
+                                                        <TextBlock x:Name="BgBannerLabel" Text="War Banner" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+
+                                            <Button x:Name="BgBtnCrest" Style="{StaticResource SteamWallpaperCardButton}" Height="82" Margin="4" Tag="bg_iron_crest" Click="SelectBackground_Click" ToolTip="Forged iron crest and arrow ambient backdrop">
+                                                <Grid>
+                                                    <Image Source="pack://application:,,,/Assets/Backgrounds/bg_iron_crest.jpg" Stretch="UniformToFill" />
+                                                    <Border Background="#7A0B0F15" VerticalAlignment="Bottom" Padding="7,3">
+                                                        <TextBlock x:Name="BgCrestLabel" Text="Iron Crest" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+
+                                            <Button x:Name="BgBtnCustom" Style="{StaticResource SteamWallpaperCardButton}" Height="82" Margin="4" Tag="custom" Click="SelectBackground_Click" ToolTip="Pick any JPG or PNG image from your PC as a soft ambient background">
+                                                <Grid Background="#1A2029">
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <TextBlock Text="🖼" FontSize="20" Foreground="#66C0F4" HorizontalAlignment="Center" />
+                                                        <TextBlock x:Name="BgCustomLabel" Text="Custom Image" FontSize="11" FontWeight="SemiBold" Foreground="#C5CBD3" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
+                                        </UniformGrid>
+
+                                        <Grid Margin="4,12,4,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="42" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="BgOpacityLabel" Grid.Column="0" Text="Background Opacity" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                            <Slider x:Name="BgOpacitySlider" Grid.Column="1" Minimum="5" Maximum="90" Value="35" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="BgOpacitySlider_ValueChanged" ToolTip="Control how strongly the background wallpaper shows behind the app up to 90%" />
+                                            <TextBlock x:Name="BgOpacityValueText" Grid.Column="2" Text="35%" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#EBECEF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </ScrollViewer>
+
+                                <!-- SETTINGS PANEL 2B: DISCORD-NITRO STYLE APP ICON PICKER -->
+                                <StackPanel x:Name="SetPanelAppIcon" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Stretch">
+                                    <TextBlock x:Name="AppIconSectionHeader" Text="APP ICON" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+
+                                    <TextBlock x:Name="AppIconSubText"
+                                               Text="Choose your Robin Hood icon for the app, taskbar, tray and shortcuts"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,16" />
+
+                                    <UniformGrid Columns="3" MaxWidth="680" HorizontalAlignment="Stretch">
+                                        <!-- ICON 1: FOREST GREEN (DEFAULT) -->
+                                        <Button x:Name="AppIconBtnGreen"
+                                                Style="{StaticResource SteamWallpaperCardButton}"
+                                                Height="174"
+                                                Margin="0,0,8,0"
+                                                Tag="green"
+                                                Click="SelectAppIcon_Click"
+                                                ToolTip="Default Forest Green Robin Hood icon">
+                                            <Border Background="#1A2029" Padding="14">
+                                                <Grid>
+                                                    <Border x:Name="AppIconCheckGreen"
+                                                            Background="#213D1C"
+                                                            BorderBrush="#59BF40"
+                                                            BorderThickness="1"
+                                                            CornerRadius="3"
+                                                            Padding="6,2"
+                                                            HorizontalAlignment="Right"
+                                                            VerticalAlignment="Top"
+                                                            Visibility="Visible">
+                                                        <TextBlock Text="✓" FontSize="10.5" FontWeight="Bold" Foreground="#59BF40" />
+                                                    </Border>
+
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Image Source="pack://application:,,,/Assets/RobinHood.png"
+                                                               Width="84" Height="84"
+                                                               HorizontalAlignment="Center"
+                                                               Margin="0,4,0,10"
+                                                               RenderOptions.BitmapScalingMode="HighQuality">
+                                                            <Image.Effect>
+                                                                <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.45" />
+                                                            </Image.Effect>
+                                                        </Image>
+                                                        <TextBlock x:Name="IconGreenTitleText" Text="Forest Green" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                        <Border Background="#203725" CornerRadius="2" Padding="7,1.5" Margin="0,5,0,0" HorizontalAlignment="Center">
+                                                            <TextBlock x:Name="IconGreenBadgeText" Text="DEFAULT" FontSize="9.5" FontWeight="Bold" Foreground="#59BF40" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+
+                                        <!-- ICON 2: SHADOW DARK -->
+                                        <Button x:Name="AppIconBtnDark"
+                                                Style="{StaticResource SteamWallpaperCardButton}"
+                                                Height="174"
+                                                Margin="4,0,4,0"
+                                                Tag="dark"
+                                                Click="SelectAppIcon_Click"
+                                                ToolTip="Sleek Shadow Dark charcoal Robin Hood icon">
+                                            <Border Background="#1A2029" Padding="14">
+                                                <Grid>
+                                                    <Border x:Name="AppIconCheckDark"
+                                                            Background="#213D1C"
+                                                            BorderBrush="#59BF40"
+                                                            BorderThickness="1"
+                                                            CornerRadius="3"
+                                                            Padding="6,2"
+                                                            HorizontalAlignment="Right"
+                                                            VerticalAlignment="Top"
+                                                            Visibility="Collapsed">
+                                                        <TextBlock Text="✓" FontSize="10.5" FontWeight="Bold" Foreground="#59BF40" />
+                                                    </Border>
+
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Image Source="pack://application:,,,/Assets/RobinHoodDark.png"
+                                                               Width="84" Height="84"
+                                                               HorizontalAlignment="Center"
+                                                               Margin="0,4,0,10"
+                                                               RenderOptions.BitmapScalingMode="HighQuality">
+                                                            <Image.Effect>
+                                                                <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.45" />
+                                                            </Image.Effect>
+                                                        </Image>
+                                                        <TextBlock x:Name="IconDarkTitleText" Text="Shadow Dark" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                        <Border Background="#2A303B" CornerRadius="2" Padding="7,1.5" Margin="0,5,0,0" HorizontalAlignment="Center">
+                                                            <TextBlock x:Name="IconDarkBadgeText" Text="DARK" FontSize="9.5" FontWeight="Bold" Foreground="#B8BCBF" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+
+                                        <!-- ICON 3: CRIMSON RED -->
+                                        <Button x:Name="AppIconBtnRed"
+                                                Style="{StaticResource SteamWallpaperCardButton}"
+                                                Height="174"
+                                                Margin="8,0,0,0"
+                                                Tag="red"
+                                                Click="SelectAppIcon_Click"
+                                                ToolTip="Bold Crimson Red Robin Hood icon">
+                                            <Border Background="#1A2029" Padding="14">
+                                                <Grid>
+                                                    <Border x:Name="AppIconCheckRed"
+                                                            Background="#213D1C"
+                                                            BorderBrush="#59BF40"
+                                                            BorderThickness="1"
+                                                            CornerRadius="3"
+                                                            Padding="6,2"
+                                                            HorizontalAlignment="Right"
+                                                            VerticalAlignment="Top"
+                                                            Visibility="Collapsed">
+                                                        <TextBlock Text="✓" FontSize="10.5" FontWeight="Bold" Foreground="#59BF40" />
+                                                    </Border>
+
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Image Source="pack://application:,,,/Assets/RobinHoodRed.png"
+                                                               Width="84" Height="84"
+                                                               HorizontalAlignment="Center"
+                                                               Margin="0,4,0,10"
+                                                               RenderOptions.BitmapScalingMode="HighQuality">
+                                                            <Image.Effect>
+                                                                <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.45" />
+                                                            </Image.Effect>
+                                                        </Image>
+                                                        <TextBlock x:Name="IconRedTitleText" Text="Crimson Red" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                        <Border Background="#3B1920" CornerRadius="2" Padding="7,1.5" Margin="0,5,0,0" HorizontalAlignment="Center">
+                                                            <TextBlock x:Name="IconRedBadgeText" Text="CRIMSON" FontSize="9.5" FontWeight="Bold" Foreground="#F27474" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+                                    </UniformGrid>
+                                </StackPanel>
+
+                                <!-- SETTINGS PANEL 3: STEAM WEB API (100% AUTO-SAVE!) -->
+                                <StackPanel x:Name="SetPanelApi" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Stretch">
+                                    <TextBlock x:Name="AppSectionHeader" Text="STEAM WEB API" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+                                    <TextBlock Text="Steam Web API Key" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                    <TextBox x:Name="SteamApiKeyBox" Style="{StaticResource SteamTextBox}" TextChanged="SteamApiKeyBox_TextChanged" ToolTip="Optional key from steamcommunity.com/dev/apikey to download full achievement descriptions and icons; saves automatically" />
+                                </StackPanel>
+
+                                <!-- SETTINGS PANEL 4: ROBIN HOOD UPDATES (SHA-256 VERIFIED) & CONFIG BACKUP -->
+                                <ScrollViewer x:Name="SetPanelUpdates" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel MaxWidth="680" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+                                        <!-- App Self-Updater Section -->
+                                        <TextBlock x:Name="UpdatesSectionHeader" Text="ROBIN HOOD UPDATES" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+
+                                        <Border Background="#1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,18">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                        <TextBlock x:Name="AppUpdateTitleText" Text="Robin Hood v0.9" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                        <TextBlock x:Name="AppUpdateStatusText" Text="Verified GitHub Release updater with SHA-256 integrity check" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button x:Name="CheckAppUpdateBtn" Content="🔄 Check for Updates" Style="{StaticResource SteamGhostButton}" Click="CheckAppUpdateBtn_Click" ToolTip="Check GitHub Releases for a newer version of Robin Hood" />
+                                                        <Button x:Name="InstallAppUpdateBtn" Content="⬇ Download &amp; Install" Style="{StaticResource SteamPlayButton}" Height="28" MinHeight="28" FontSize="12" Padding="12,4" Margin="8,0,0,0" Visibility="Collapsed" Click="InstallAppUpdateBtn_Click" ToolTip="Download installer, verify SHA-256 checksum and launch update" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ProgressBar x:Name="AppUpdateProgressBar" Style="{StaticResource SteamProgressBar}" Minimum="0" Maximum="100" Value="0" Margin="0,10,0,0" Visibility="Collapsed" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,16" />
+
+                                        <!-- Export / Import Backup Section -->
+                                        <TextBlock x:Name="BackupSectionHeader" Text="BACKUP &amp; RESTORE APP DATA" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,6" />
+                                        <TextBlock x:Name="BackupDescText"
+                                                   Text="Export or restore your full Robin Hood library and preferences as a portable ZIP backup."
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,12" />
+
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="ExportBackupBtn" Content="📤 Export Backup" Style="{StaticResource SteamBlueButton}" Padding="14,6" Margin="0,0,10,0" Click="ExportAppBackupBtn_Click" ToolTip="Save library.json and preferences.json into a portable ZIP file" />
+                                            <Button x:Name="ImportBackupBtn" Content="📥 Import Backup" Style="{StaticResource SteamGhostButton}" Padding="14,6" Click="ImportAppBackupBtn_Click" ToolTip="Restore library.json and preferences.json from a previously exported ZIP backup" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+
+                                <!-- SETTINGS PANEL 5: CREDITS -->
+                                <ScrollViewer x:Name="SetPanelCredits" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel MaxWidth="700" HorizontalAlignment="Stretch" Margin="0,0,6,0">
+                                        <!-- Brand Showcase Banner -->
+                                        <Border Background="#CC1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="18,16" Margin="0,0,0,16">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Image Grid.Column="0" Source="{DynamicResource AppLogoImageSource}" Width="56" Height="56" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality">
+                                                    <Image.Effect>
+                                                        <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.5" />
+                                                    </Image.Effect>
+                                                </Image>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="Robin Hood" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                    <TextBlock Text="GUI Version Of GoldBerg and Steam Simulator" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <Border Grid.Column="2" Background="#14181F" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="3" Padding="10,4" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="CreditsVersionText" Text="v0.9" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- Development Team -->
+                                        <TextBlock x:Name="CreditsTeamHeader" Text="DEVELOPMENT TEAM" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+                                        <UniformGrid Columns="2" Margin="0,0,0,16">
+                                            <!-- App Creator: Yoqaizo (Only the Yoqaizo text itself is clickable) -->
+                                            <Border Background="#CC1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Height="78" Margin="0,0,6,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock x:Name="CreditsRoleCreatorText" Text="App Creator" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <Button Style="{StaticResource SteamInlineLinkButton}"
+                                                                Margin="0,3,0,0"
+                                                                Click="OpenYoqaizoGithub_Click"
+                                                                ToolTip="Open https://github.com/Yoqaizo">
+                                                            <TextBlock Text="Yoqaizo" FontSize="18" FontWeight="Bold" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="1" Width="30" Height="30" CornerRadius="4" Background="#14181F" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="↗" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Designer: Rexrot -->
+                                            <Border Background="#CC1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Height="78" Margin="6,0,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock x:Name="CreditsRoleDesignerText" Text="Designer" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <TextBlock Text="Rexrot" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,2,0,0" />
+                                                        <TextBlock Text="Visual Identity &amp; UI" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                    <Border Grid.Column="1" Width="30" Height="30" CornerRadius="4" Background="#14181F" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="✦" FontSize="14" Foreground="#E5A93C" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                        </UniformGrid>
+
+                                        <!-- Special Thanks -->
+                                        <TextBlock x:Name="CreditsThanksHeader" Text="SPECIAL THANKS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+                                        <Border Background="#CC1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,16">
+                                            <WrapPanel VerticalAlignment="Center">
+                                                <Border Background="#14181F" BorderBrush="{DynamicResource BorderAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="14,6" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="6" Height="6" Fill="#59BF40" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="isadi" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#14181F" BorderBrush="{DynamicResource BorderAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="14,6" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="6" Height="6" Fill="#59BF40" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="soli" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#14181F" BorderBrush="{DynamicResource BorderAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="14,6">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="6" Height="6" Fill="#59BF40" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="iliyas" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </WrapPanel>
+                                        </Border>
+
+                                        <!-- Core Emulator Engines (Clean Non-Clickable Credits) -->
+                                        <TextBlock x:Name="CreditsEnginesHeader" Text="CORE ENGINES" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
+                                        <UniformGrid Columns="2">
+                                            <Border Background="#CC1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,6,0">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="CreditsRoleGbeForkText" Text="GBE Fork Creator" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBlock Text="Detanup01" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Background="#CC1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="6,0,0,0">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="CreditsRoleMainEngineText" Text="Main Engine Creator" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBlock Text="Mr_Goldberg" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ==================== PAGE 6: FULL-WIDTH PLAYER PROFILE (CLICK TOP-RIGHT USERNAME!) ==================== -->
+                <Grid x:Name="PageProfile" Visibility="Collapsed" Margin="28,16,28,14">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageProfileTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ProfileHeaderTitle" Grid.Column="0" Text="PLAYER PROFILE" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ProfileAutoSaveBadge" Grid.Column="1" Text="✓ Auto-saved" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Opacity="0" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Grid.Row="1" Style="{StaticResource SteamCard}" Padding="22">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <Grid MaxWidth="920" HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="205" />
+                                    <ColumnDefinition Width="26" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Avatar Box -->
+                                <Border Grid.Column="0" Background="#1B1F26" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="16" VerticalAlignment="Top">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="STEAM AVATAR" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                                        <Border Width="116" Height="116" CornerRadius="3" BorderBrush="#57CBDE" BorderThickness="2" Background="#14181E" ClipToBounds="True">
+                                            <Grid>
+                                                <TextBlock x:Name="AvatarPlaceholderText" Text="👤" FontSize="40" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#4E5B6E" />
+                                                <Image x:Name="AvatarPreviewImage" Stretch="UniformToFill" />
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock x:Name="AvatarFileNameText" Text="No avatar selected" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,8,0,12" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                        <Button Content="🖼 Pick Image" Style="{StaticResource SteamBlueButton}" Padding="10,4" FontSize="11" Click="PickAvatarBtn_Click" Margin="0,0,0,6" ToolTip="Select a PNG or JPG image as your in-game Steam avatar" />
+                                        <Button Content="Clear" Style="{StaticResource SteamDangerButton}" Padding="10,4" FontSize="11" Click="ClearAvatarBtn_Click" ToolTip="Remove your custom avatar image" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Identity & Save Path Settings -->
+                                <StackPanel Grid.Column="2">
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Account Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgAccountName" Style="{StaticResource SteamTextBox}" TextChanged="ProfileField_TextChanged" ToolTip="Your in-game player nickname shown in multiplayer lobbies and Shift+Tab; saves automatically" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="SteamID64" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="🎲" Style="{StaticResource SteamGhostButton}" Padding="8,0" Margin="6,0,0,0" Click="GenerateSteamId_Click" ToolTip="Generate a new unique 17-digit SteamID64 to avoid LAN player ID collisions" />
+                                                <TextBox x:Name="CfgSteamId" Style="{StaticResource SteamTextBox}" TextChanged="ProfileField_TextChanged" ToolTip="Unique 17-digit SteamID64; every friend on LAN must have a different ID" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="140" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Game Language" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="CfgLanguage" Style="{StaticResource SteamComboBox}" SelectionChanged="ProfileField_ImmediateChanged" ToolTip="Steam API language code reported to games for menus and subtitles" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="IP Country" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgIpCountry" Style="{StaticResource SteamTextBox}" TextChanged="ProfileField_TextChanged" ToolTip="Two-letter ISO country code reported to games, e.g. US, DE, GB" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <CheckBox x:Name="CfgEnableAvatar" Content="Enable Account Avatar &amp; LAN Sharing" Style="{StaticResource SteamToggleSwitch}" Checked="ProfileField_ImmediateChanged" Unchecked="ProfileField_ImmediateChanged" ToolTip="Shows your custom avatar in games and shares it with friends over LAN" />
+                                    <CheckBox x:Name="CfgPortableSaves" Content="Enable Portable Local Saves" Style="{StaticResource SteamToggleSwitch}" Checked="ProfileField_ImmediateChanged" Unchecked="ProfileField_ImmediateChanged" ToolTip="Stores game saves inside the game folder instead of Windows AppData" />
+
+                                    <Grid Margin="0,10,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Local Save Path" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgLocalSavePath" Style="{StaticResource SteamTextBox}" TextChanged="ProfileField_TextChanged" ToolTip="Relative folder name used when Portable Local Saves is enabled" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Global Saves Folder" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CfgSavesFolderName" Style="{StaticResource SteamTextBox}" TextChanged="ProfileField_TextChanged" ToolTip="Folder name under AppData Roaming for global saves, default GSE Saves" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="EncryptedAppTicket Base64" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,3" />
+                                    <TextBox x:Name="CfgEncryptedTicket" Style="{StaticResource SteamTextBox}" TextChanged="ProfileField_TextChanged" ToolTip="Optional Base64 Steam encrypted app ticket for games requiring real signed tickets" />
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <!-- ==================== PAGE 7: FULL-WIDTH INTERACTIVE ROBIN HOOD GUIDE — CLICK ? ==================== -->
+                <Grid x:Name="PageGuide" Visibility="Collapsed" Margin="24,14,24,14">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageGuideTransform" X="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="GuideHeaderTitle" Text="ROBIN HOOD GUIDE" FontSize="17" FontWeight="Bold" />
+                            <TextBlock x:Name="GuideHeaderSub" Text="Simple overview of every section and option in Robin Hood" FontSize="11" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="GuideSearchLabel" Text="Search options" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox x:Name="GuideSearchBox" Style="{StaticResource SteamTextBox}" Width="210" Height="28" TextChanged="GuideSearchBox_TextChanged" ToolTip="Filter guide explanations across all sections by keyword" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="196" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Left Vertical Guide Category Rail -->
+                            <Border Grid.Column="0" Background="#1B1F26" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="10,12">
+                                <StackPanel>
+                                    <RadioButton x:Name="GuideTabHome" Content="Home &amp; Quick Patch" GroupName="GuideCat" Style="{StaticResource SteamVerticalCategoryTab}" IsChecked="True" Tag="Home" Checked="GuideCategory_Checked" ToolTip="Guide for Home quick auto-patch and live cards" />
+                                    <RadioButton x:Name="GuideTabLibrary" Content="Library &amp; Games" GroupName="GuideCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Library" Checked="GuideCategory_Checked" ToolTip="Guide for Library shelf, PLAY, PATCH, AppID, Launch Args and Undo" />
+                                    <RadioButton x:Name="GuideTabLan" Content="LAN &amp; Radmin VPN" GroupName="GuideCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Lan" Checked="GuideCategory_Checked" ToolTip="Guide for Radmin VPN, friend pings, peers and lobby connect" />
+                                    <RadioButton x:Name="GuideTabAdvanced" Content="Advanced Config" GroupName="GuideCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Advanced" Checked="GuideCategory_Checked" ToolTip="Guide for Core, DLCs, Achievements, ColdClient, Overlay and Saves" />
+                                    <RadioButton x:Name="GuideTabSupport" Content="Support Auto-Fixes" GroupName="GuideCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Support" Checked="GuideCategory_Checked" ToolTip="Guide for live health check and all 5 reversible auto-fixes" />
+                                    <RadioButton x:Name="GuideTabSettings" Content="Profile &amp; Settings" GroupName="GuideCat" Style="{StaticResource SteamVerticalCategoryTab}" Tag="Settings" Checked="GuideCategory_Checked" ToolTip="Guide for Player Profile, Themes, Icons, Updates and Backup" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Right Scrollable Plain-Language Explanation Cards -->
+                            <ScrollViewer x:Name="GuideScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="18,14,14,14">
+                                <ItemsControl x:Name="GuideItemsControl" Margin="0,0,6,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#CC1B2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                        <Border Background="#14181F" BorderBrush="{Binding AccentColorHex}" BorderThickness="1" CornerRadius="3" Padding="7,1.5" Margin="0,0,9,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Badge}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding AccentColorHex}" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="#C8CFD8" TextWrapping="Wrap" LineHeight="19" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ==================== ANIMATED GRAPHICAL APPID NOT FOUND MODAL ==================== -->
+                <Grid x:Name="AppIdPromptOverlay" Visibility="Collapsed" Panel.ZIndex="99">
+                    <Border Background="#BD090C12" MouseLeftButtonDown="AppIdPromptCancel_MouseDown" />
+
+                    <Border
+                            Width="460"
+                            Background="#222730"
+                            BorderBrush="{DynamicResource BorderAccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            RenderTransformOrigin="0.5,0.5"
+                            ClipToBounds="True">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="AppIdPromptScale" ScaleX="1" ScaleY="1" />
+                        </Border.RenderTransform>
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="32" ShadowDepth="8" Opacity="0.72" />
+                        </Border.Effect>
+
+                        <StackPanel>
+                            <!-- Modal Header -->
+                            <Grid Background="#171D25" Height="42">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <TextBlock Text="🔎" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="AppIdModalTitleText" Text="Steam AppID Not Found" FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="✕" Style="{StaticResource SteamTitleBtn}" Margin="0,0,6,0" Click="AppIdPromptCancelBtn_Click" ToolTip="Cancel auto-patch" />
+                            </Grid>
+
+                            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+                            <!-- Modal Body -->
+                            <StackPanel Margin="20,18,20,18">
+                                <Border Background="#171C24" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,12">
+                                    <TextBlock x:Name="AppIdPromptGameNameText" Text="Game Name" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                </Border>
+
+                                <TextBlock x:Name="AppIdModalSubText"
+                                           Text="Could not detect the Steam AppID locally or online. Enter the numeric AppID below or skip to patch without it."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           LineHeight="18"
+                                           Margin="0,0,0,14" />
+
+                                <TextBlock Text="Steam AppID" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBox x:Name="AppIdPromptInputBox"
+                                         Style="{StaticResource SteamTextBox}"
+                                         Height="34"
+                                         FontFamily="Cascadia Mono, Consolas"
+                                         FontSize="14"
+                                         KeyDown="AppIdPromptInputBox_KeyDown"
+                                         ToolTip="Enter the game's numeric Steam AppID, for example 1245620" />
+
+                                <TextBlock x:Name="AppIdPromptErrorText"
+                                           Text=""
+                                           FontSize="11"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           Margin="0,5,0,0"
+                                           Visibility="Collapsed" />
+                            </StackPanel>
+
+                            <!-- Modal Footer Actions -->
+                            <Border Background="#171D25" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="AppIdModalSkipBtn" Grid.Column="0" Content="Skip" Style="{StaticResource SteamGhostButton}" Height="32" MinWidth="88" Click="AppIdPromptSkipBtn_Click" ToolTip="Continue patching without setting a Steam AppID" />
+                                    <Button x:Name="AppIdModalConfirmBtn" Grid.Column="2" Content="✓ Continue &amp; Patch" Style="{StaticResource SteamPlayButton}" Height="32" MinWidth="150" FontSize="12.5" Click="AppIdPromptConfirmBtn_Click" ToolTip="Save this AppID, apply Experimental + Overlay patch and open the game in Library" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- ==================== ROW 3: AUTHENTIC MODERN STEAM BOTTOM BAR ==================== -->
+            <Border x:Name="FooterBorder"
+                    Grid.Row="3"
+                    Background="{DynamicResource SurfaceTopBarBrush}"
+                    CornerRadius="0,0,6,6"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0">
+                <Grid Margin="10,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: The ONE "+ Add a Game" button -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="FooterAddGameBtn" Content="+ Add a Game" Style="{StaticResource SteamTopMenuLink}" FontWeight="SemiBold" Foreground="#C5CBD3" Click="BrowseGameFolder_Click" ToolTip="Add a Steam game folder to your Robin Hood library" />
+                    </StackPanel>
+
+                    <!-- Right: Live Read-Only LAN/VPN Indicator + Version -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Ellipse x:Name="FooterLanDot" Width="6" Height="6" Fill="#59BF40" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock x:Name="FooterLanIpText" Text="LAN" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#8B929A" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock x:Name="FooterVersionText" Text="v0.9" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

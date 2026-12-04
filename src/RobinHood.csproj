@@ -1,0 +1,38 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>RobinHood</AssemblyName>
+    <RootNamespace>RobinHood</RootNamespace>
+    <Version>0.9.0</Version>
+    <Authors>Yoqaizo</Authors>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <Product>Robin Hood</Product>
+    <Description>Smart Automated Manager, Patcher &amp; LAN Hub with the built-in Detanup01/gbe_fork engine</Description>
+    <ApplicationIcon>Assets\RobinHood.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <LangVersion>12.0</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\RobinHood.ico" />
+    <Resource Include="Assets\RobinHood.png" />
+    <Resource Include="Assets\RobinHoodDark.ico" />
+    <Resource Include="Assets\RobinHoodDark.png" />
+    <Resource Include="Assets\RobinHoodRed.ico" />
+    <Resource Include="Assets\RobinHoodRed.png" />
+    <Resource Include="Assets\Backgrounds\bg_ruined_castle.jpg" />
+    <Resource Include="Assets\Backgrounds\bg_misty_fortress.jpg" />
+    <Resource Include="Assets\Backgrounds\bg_war_banner.jpg" />
+    <Resource Include="Assets\Backgrounds\bg_iron_crest.jpg" />
+    <EmbeddedResource Include="Assets\EpicFix.dll.gz" LogicalName="RobinHood.Assets.EpicFix.dll.gz" />
+    <EmbeddedResource Include="Assets\BuiltInEngine.zip" LogicalName="RobinHood.Assets.BuiltInEngine.zip" />
+  </ItemGroup>
+
+</Project>

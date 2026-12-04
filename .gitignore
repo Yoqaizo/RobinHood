@@ -1,0 +1,12 @@
+# .NET & Visual Studio
+bin/
+obj/
+publish/
+dist/
+.vs/
+.idea/
+*.user
+*.suo
+*.pdb
+*.tmp
+*.log
