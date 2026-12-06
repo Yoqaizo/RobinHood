@@ -1,9 +1,9 @@
-; Robin Hood v0.9.0 - Professional Inno Setup 7 Installer Script
+; Robin Hood v0.9.1 - Professional Inno Setup 7 Installer Script
 ; GUI Version Of GoldBerg and Steam Simulator
 
 #define MyAppName "Robin Hood"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.9.0"
+  #define MyAppVersion "0.9.1"
 #endif
 #define MyAppPublisher "Yoqaizo"
 #define MyAppURL "https://github.com/Yoqaizo/RobinHood"
