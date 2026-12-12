@@ -57,9 +57,10 @@ public class BuiltInEngineService
         "regular/x86/steam_api.dll"
     };
 
+    public const string EmbeddedManifestResourceName = "RobinHood.Assets.BuiltInEngine.manifest.json";
+
     private readonly SemaphoreSlim _prepareGate = new(1, 1);
-    private readonly object _fingerprintLock = new();
-    private string? _fingerprint;
+    private readonly EnginePayload _payload;
     private InstalledCoreInfo? _ready;
 
     /// <summary>%LocalAppData%\RobinHood\BuiltIn\Engine — parent of every fingerprinted engine folder.</summary>
@@ -73,19 +74,19 @@ public class BuiltInEngineService
     }
 
     public BuiltInEngineService(string engineRootDirectory)
+        : this(engineRootDirectory, EnginePayload.FromEmbeddedResources("next-gen", EmbeddedEngineResourceName, EmbeddedManifestResourceName))
+    {
+    }
+
+    /// <summary>For tests: a custom payload source.</summary>
+    public BuiltInEngineService(string engineRootDirectory, EnginePayload payload)
     {
         EngineRootDirectory = engineRootDirectory;
+        _payload = payload;
     }
 
     /// <summary>Short SHA-256 fingerprint of the embedded payload — the engine folder name.</summary>
-    public string Fingerprint
-    {
-        get
-        {
-            lock (_fingerprintLock)
-                return _fingerprint ??= ComputeEmbeddedFingerprint();
-        }
-    }
+    public string Fingerprint => _payload.Fingerprint;
 
     /// <summary>Stable version tag persisted into library.json as ManagedGameEntry.CoreVersionUsed.</summary>
     public string VersionTag => $"builtin-{Fingerprint}";
@@ -216,74 +217,24 @@ public class BuiltInEngineService
         return info;
     }
 
-    /// <summary>Payload-relative paths that are absent or empty inside the given engine folder.</summary>
+    /// <summary>
+    /// Payload-relative paths that are missing, or whose SHA-256 differs from the trusted manifest
+    /// (src\Assets\BuiltInEngine.manifest.json), inside the given engine folder. A same-size file
+    /// that was swapped or corrupted is reported too; each healthy file is hashed once per process.
+    /// </summary>
     public List<string> GetMissingFiles(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
             return RequiredFiles.ToList();
 
-        var missing = new List<string>();
-        foreach (var rel in RequiredFiles)
-        {
-            try
-            {
-                var fi = new FileInfo(Path.Combine(directory, rel.Replace('/', Path.DirectorySeparatorChar)));
-                if (!fi.Exists || fi.Length == 0)
-                    missing.Add(rel);
-            }
-            catch
-            {
-                missing.Add(rel);
-            }
-        }
-
-        return missing;
+        return _payload.FindInvalidFiles(directory, RequiredFiles);
     }
 
     private void ExtractEmbeddedPayload(string targetDir, CancellationToken ct, Action<string>? log)
     {
-        using var payload = OpenEmbeddedPayload();
-        using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
-
-        string fullRoot = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
-        foreach (var entry in zip.Entries)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (string.IsNullOrEmpty(entry.Name))
-                continue;
-
-            // Explicit Zip-Slip / path traversal protection
-            string candidate = Path.GetFullPath(Path.Combine(
-                targetDir, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
-            if (!candidate.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var existing = new FileInfo(candidate);
-            if (existing.Exists && existing.Length == entry.Length)
-                continue;
-
-            Directory.CreateDirectory(Path.GetDirectoryName(candidate)!);
-
-            string tmp = candidate + ".tmp";
-            try
-            {
-                using (var src = entry.Open())
-                using (var dst = File.Create(tmp))
-                {
-                    src.CopyTo(dst);
-                }
-                File.Move(tmp, candidate, overwrite: true);
-            }
-            catch (Exception ex)
-            {
-                log?.Invoke($"[ENGINE] Could not write {entry.FullName}: {ex.Message}");
-            }
-            finally
-            {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-            }
-        }
+        // Only re-write what is missing or invalid; every written file is hashed against the manifest
+        // before it is moved into place.
+        _payload.ExtractVerified(targetDir, GetMissingFiles(targetDir), ct, log);
     }
 
     private static void ReportBlockedFiles(string directory, List<string> missing, Action<string>? log)
@@ -309,7 +260,14 @@ public class BuiltInEngineService
             string keep = Fingerprint;
             foreach (var dir in Directory.GetDirectories(EngineRootDirectory))
             {
-                if (string.Equals(Path.GetFileName(dir), keep, StringComparison.OrdinalIgnoreCase))
+                string name = Path.GetFileName(dir);
+                if (string.Equals(name, keep, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                // Only folders this service creates (8 lowercase hex chars) and never a junction or
+                // symlink, so nothing else that happens to live under the root can be deleted.
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[0-9a-f]{8}$"))
+                    continue;
+                if ((new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0)
                     continue;
                 try
                 {
@@ -322,24 +280,8 @@ public class BuiltInEngineService
         catch { }
     }
 
-    private static Stream OpenEmbeddedPayload()
-    {
-        var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedEngineResourceName);
-        if (stream == null)
-        {
-            throw new InvalidOperationException(
-                $"Built-in engine payload {EmbeddedEngineResourceName} is missing from assembly resources.");
-        }
-        return stream;
-    }
-
-    private static string ComputeEmbeddedFingerprint()
-    {
-        using var payload = OpenEmbeddedPayload();
-        using var sha = SHA256.Create();
-        byte[] hash = sha.ComputeHash(payload);
-        return Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
-    }
+    /// <summary>The embedded payload and its trusted manifest.</summary>
+    public EnginePayload Payload => _payload;
 
     /// <summary>
     /// Maps the fixed built-in payload layout onto <see cref="InstalledCoreInfo"/>.
@@ -356,6 +298,8 @@ public class BuiltInEngineService
 
         var info = new InstalledCoreInfo
         {
+            Backend = EngineBackend.NextGen,
+            Fingerprint = versionTag.StartsWith("builtin-", StringComparison.Ordinal) ? versionTag["builtin-".Length..] : string.Empty,
             VersionTag = versionTag,
             InstallDirectory = directory,
             InstalledAt = Directory.Exists(directory) ? Directory.GetCreationTime(directory) : DateTime.Now,

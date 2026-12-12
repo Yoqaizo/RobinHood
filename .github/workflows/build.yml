@@ -7,9 +7,15 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+# Order: verify committed engine payloads -> (only if Legacy Stable is stale: toolchain + compile) ->
+#        verify both payloads -> build test game -> RobinHood build -> tests -> packaging.
 jobs:
   build-and-test:
-    runs-on: windows-latest
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    env:
+      VCPKG_ROOT: ${{ runner.temp }}\toolchain\vcpkg
 
     steps:
       - name: Checkout repository
@@ -20,11 +26,78 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      # ---- 1. Committed payloads --------------------------------------------------------
+      - name: Verify committed engine payloads
+        id: committed
+        shell: pwsh
+        run: |
+          $h = powershell -NoProfile -ExecutionPolicy Bypass -File tools/legacy-build-inputs.ps1 -Hash
+          "inputs=$h" >> $env:GITHUB_OUTPUT
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/engine-manifest.ps1 -Mode Verify -Payload src/Assets/BuiltInEngine.zip -Manifest src/Assets/BuiltInEngine.manifest.json -Engine next-gen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/engine-manifest.ps1 -Mode Verify -Payload src/Assets/LegacyEngine.zip -Manifest src/Assets/LegacyEngine.manifest.json -Engine legacy-stable -SourceArchive third_party/goldberg_emulator/goldberg_emulator-master.zip -ExpectedBuildInputsSha256 "$h"
+          $fresh = if ($LASTEXITCODE -eq 0) { 'true' } else { 'false' }
+          "legacy_fresh=$fresh" >> $env:GITHUB_OUTPUT
+          Write-Host "Committed Legacy Stable payload up to date: $fresh"
+          exit 0
+
+      # ---- 2. Toolchain + Legacy compile, only when the committed payload is stale ---------
+      - name: Cache vcpkg (pinned ports + tool, protobuf static x86/x64)
+        if: steps.committed.outputs.legacy_fresh != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_ROOT }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('tools/legacy-build-inputs.ps1', 'tools/setup-dev-toolchain.ps1') }}
+
+      - name: Set up C++ toolchain, vcpkg and protobuf
+        if: steps.committed.outputs.legacy_fresh != 'true'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-dev-toolchain.ps1 -VcpkgRoot "$env:VCPKG_ROOT"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile Legacy Stable (x86 + x64)
+        if: steps.committed.outputs.legacy_fresh != 'true'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-legacy-engine.ps1 -VcpkgRoot "$env:VCPKG_ROOT"
+          if ($LASTEXITCODE -ne 0) { Get-ChildItem artifacts/legacy-build -Recurse -Filter build.log | ForEach-Object { Get-Content $_.FullName -Tail 80 }; exit $LASTEXITCODE }
+
+      # ---- 3. Both payloads must verify before anything is built ----------------------------
+      - name: Verify both engine payloads
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/engine-manifest.ps1 -Mode Verify -Payload src/Assets/BuiltInEngine.zip -Manifest src/Assets/BuiltInEngine.manifest.json -Engine next-gen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/engine-manifest.ps1 -Mode Verify -Payload src/Assets/LegacyEngine.zip -Manifest src/Assets/LegacyEngine.manifest.json -Engine legacy-stable -SourceArchive third_party/goldberg_emulator/goldberg_emulator-master.zip -ExpectedBuildInputsSha256 "${{ steps.committed.outputs.inputs }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # ---- 4. Integration-test game (x86 + x64) ---------------------------------------------
+      - name: Build integration-test game
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests/RobinHood.Tests/Integration/TestGame/build-testgame.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # ---- 5. RobinHood build and tests -------------------------------------------------------
       - name: Restore dependencies
         run: dotnet restore RobinHood.sln
 
       - name: Build Release
         run: dotnet build src/RobinHood.csproj -c Release --no-restore
 
-      - name: Run xUnit tests
+      - name: Run xUnit tests (unit + real-engine patch-and-launch, x86 and x64)
         run: dotnet test tests/RobinHood.Tests/RobinHood.Tests.csproj -c Release --verbosity normal
+
+      # ---- 6. Packaging -----------------------------------------------------------------------
+      - name: Publish single-file exe (both engines embedded)
+        run: dotnet publish src/RobinHood.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false -o artifacts/ci-publish
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: robinhood-ci
+          path: |
+            artifacts/ci-publish/RobinHood.exe
+            src/Assets/LegacyEngine.zip
+            src/Assets/LegacyEngine.manifest.json

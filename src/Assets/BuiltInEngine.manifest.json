@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "engine": "next-gen",
+  "displayName": "Next-Gen",
+  "upstream": "Detanup01/gbe_fork",
+  "upstreamVersion": "emu-win-release-vs26",
+  "sourceArchive": null,
+  "sourceArchiveSha256": null,
+  "notes": "Trimmed Windows runtime embedded since RobinHood 0.9",
+  "payloadSha256": "d7c8518c98b065b14ca13de7bde76fde32a104c989a00450100e15f37ffd8eb8",
+  "files": [
+    { "path": "experimental/x64/steam_api64.dll", "size": 22583720, "sha256": "d718f271dd69dceabf5f128262630837dfed605f344adf67fb86bd835714c9c8", "arch": "x64" },
+    { "path": "experimental/x64/steamclient64.dll", "size": 111016, "sha256": "d3b38f692448ff82819f6bf6058d25f4dd02820ab0af57d12565ae4d17fe55bc", "arch": "x64" },
+    { "path": "experimental/x86/steam_api.dll", "size": 19801512, "sha256": "94daa15ff55fc55c9a2262c36bc4d9991fa4a35b9557940becd335fc17be68b5", "arch": "x86" },
+    { "path": "experimental/x86/steamclient.dll", "size": 92584, "sha256": "7c015c13e9d6f1cf8d26c83ba542783482791c6e461e630c74f62a39d69e2601", "arch": "x86" },
+    { "path": "regular/x64/steam_api64.dll", "size": 11235240, "sha256": "4946d19c986aa9634c3be802a946c4e0739bcfe56669779abdc4d17a077ac273", "arch": "x64" },
+    { "path": "regular/x86/steam_api.dll", "size": 8998824, "sha256": "b392c2c0c5604cf387c0ab569f681e2b8dc587520d6e018897a64bfc7213776a", "arch": "x86" },
+    { "path": "sounds/overlay_achievement_notification.wav", "size": 302674, "sha256": "7db2e0a85e47c75f7b64a4b89040f2a3129e2b5e2d03200d9aebea71d6b6572b", "arch": "data" },
+    { "path": "sounds/overlay_friend_notification.wav", "size": 302674, "sha256": "7db2e0a85e47c75f7b64a4b89040f2a3129e2b5e2d03200d9aebea71d6b6572b", "arch": "data" },
+    { "path": "steam_old_lib/Steam.dll", "size": 164776, "sha256": "a83e5f144d8f4c520cf6efb8c31828ee50bb96a51177ce959e1f26915d993cca", "arch": "x86" },
+    { "path": "steamclient/extra_dlls/steamclient_extra_x64.dll", "size": 309160, "sha256": "b33b6719cff495156ac4d476ad728347cd60d8ced777d1d76b7a5000fb28bad9", "arch": "x64" },
+    { "path": "steamclient/extra_dlls/steamclient_extra_x86.dll", "size": 257448, "sha256": "9b638e7281bf3a4d57e86c5fa23179e65712d1af52f64c675df640acb4caf370", "arch": "x86" },
+    { "path": "steamclient/GameOverlayRenderer.dll", "size": 1928616, "sha256": "8eecf74af1c535f7cab42d0b0ebebfe663a551f021712c9275ca733b4a49c26e", "arch": "x86" },
+    { "path": "steamclient/GameOverlayRenderer64.dll", "size": 1947048, "sha256": "f56775ec8b3fb1120b6905e7047c1628a1dbb1055f451047cc752767294beffe", "arch": "x64" },
+    { "path": "steamclient/steamclient.dll", "size": 19649960, "sha256": "19dc678ed866be8ef8458f2be914d8481cddae8ebd60a7e9e24b9af4a65c9994", "arch": "x86" },
+    { "path": "steamclient/steamclient_loader_x32.exe", "size": 296872, "sha256": "a9e363fa9df076163bfbf6bd12bb50b4390cc9cf5957e70e27f2178f9f974483", "arch": "x86" },
+    { "path": "steamclient/steamclient_loader_x64.exe", "size": 357800, "sha256": "7499dac4d9e1c15ab199aeb2f4a785d7727b3fb8702deb214cda52ba034e5d01", "arch": "x64" },
+    { "path": "steamclient/steamclient64.dll", "size": 22406056, "sha256": "163ebee5412c4605408cb09b32fe83383c39b1874dce98e22035a905067927d5", "arch": "x64" },
+    { "path": "tools/lobby_connect/lobby_connect_x64.exe", "size": 10852264, "sha256": "1f76f442a730800cf871cd46658a7c7ed56a84e280ccfd223569db20b1f94233", "arch": "x64" },
+    { "path": "tools/lobby_connect/lobby_connect_x86.exe", "size": 8679848, "sha256": "3dd4997859d646e32635e27d5e2bf85ab50bf15ce0c54c75487b8d6e73cb6481", "arch": "x86" }
+  ]
+}

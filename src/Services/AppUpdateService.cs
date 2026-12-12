@@ -123,60 +123,92 @@ public class AppUpdateService
         if (string.IsNullOrWhiteSpace(info.InstallerDownloadUrl))
             throw new InvalidOperationException("No Windows Setup installer asset found in this GitHub release.");
 
+        // FAIL CLOSED: an installer is only ever run after a successful SHA-256 match. Everything that
+        // can be checked without downloading is checked first.
+        string safeName = Path.GetFileName(info.InstallerFileName ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(safeName) || safeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            !safeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The release lists an installer with an invalid file name; refusing to download it.");
+
+        if (string.IsNullOrWhiteSpace(info.ChecksumsDownloadUrl))
+            throw new InvalidDataException("This release has no SHA256SUMS.txt, so the installer cannot be verified. The update was not downloaded.");
+
+        progress?.Report((2, "Fetching SHA-256 checksums..."));
+        string sumsText = await _http.GetStringAsync(info.ChecksumsDownloadUrl, ct);
+        string? expectedHash = ParseExpectedSha256(sumsText, safeName);
+        if (!IsSha256Hex(expectedHash))
+            throw new InvalidDataException($"SHA256SUMS.txt has no valid SHA-256 entry for {safeName}. The update was not downloaded.");
+
         string updatesDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RobinHood",
             "Updates");
         Directory.CreateDirectory(updatesDir);
 
-        string destFile = Path.Combine(updatesDir, info.InstallerFileName);
-        string tmpFile = destFile + ".tmp";
+        string destFile = Path.Combine(updatesDir, safeName);
+        // Unique per attempt, so this operation only ever deletes the file it created itself.
+        string tmpFile = destFile + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
 
-        progress?.Report((5, $"Downloading {info.InstallerFileName}..."));
-        using (var resp = await _http.GetAsync(info.InstallerDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
+        try
         {
-            resp.EnsureSuccessStatusCode();
-            long total = resp.Content.Headers.ContentLength ?? info.InstallerSizeBytes;
-
-            await using var src = await resp.Content.ReadAsStreamAsync(ct);
-            await using var dst = File.Create(tmpFile);
-
-            byte[] buffer = new byte[81920];
             long readTotal = 0;
-            int read;
-            while ((read = await src.ReadAsync(buffer, ct)) > 0)
+            progress?.Report((5, $"Downloading {safeName}..."));
+            using (var resp = await _http.GetAsync(info.InstallerDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
-                await dst.WriteAsync(buffer.AsMemory(0, read), ct);
-                readTotal += read;
-                if (total > 0)
-                {
-                    double pct = Math.Min(85.0, (double)readTotal / total * 85.0);
-                    progress?.Report((pct, $"Downloading {info.InstallerFileName} — {readTotal / 1048576.0:F1} / {total / 1048576.0:F1} MB"));
-                }
-            }
-        }
+                resp.EnsureSuccessStatusCode();
+                long total = resp.Content.Headers.ContentLength ?? info.InstallerSizeBytes;
 
-        // Strict SHA-256 verification against release SHA256SUMS.txt
-        if (!string.IsNullOrWhiteSpace(info.ChecksumsDownloadUrl))
-        {
+                await using var src = await resp.Content.ReadAsStreamAsync(ct);
+                await using var dst = File.Create(tmpFile);
+
+                byte[] buffer = new byte[81920];
+                int read;
+                while ((read = await src.ReadAsync(buffer, ct)) > 0)
+                {
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                    readTotal += read;
+                    if (total > 0)
+                    {
+                        double pct = Math.Min(85.0, (double)readTotal / total * 85.0);
+                        progress?.Report((pct, $"Downloading {safeName} — {readTotal / 1048576.0:F1} / {total / 1048576.0:F1} MB"));
+                    }
+                }
+            } // file handle closed here, so cleanup below can delete it
+
+            if (info.InstallerSizeBytes > 0 && readTotal != info.InstallerSizeBytes)
+                throw new InvalidDataException($"Download size mismatch: expected {info.InstallerSizeBytes} bytes, received {readTotal}.");
+            if (!HasPeHeader(tmpFile))
+                throw new InvalidDataException("The downloaded file is not a Windows executable.");
+
             progress?.Report((90, "Verifying SHA-256 checksum..."));
-            string sumsText = await _http.GetStringAsync(info.ChecksumsDownloadUrl, ct);
-            string? expectedHash = ParseExpectedSha256(sumsText, info.InstallerFileName);
+            string actualHash = ComputeFileSha256(tmpFile);
+            if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"SHA-256 verification failed!\nExpected: {expectedHash}\nActual: {actualHash}");
 
-            if (!string.IsNullOrEmpty(expectedHash))
-            {
-                string actualHash = ComputeFileSha256(tmpFile);
-                if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
-                {
-                    try { File.Delete(tmpFile); } catch { }
-                    throw new InvalidDataException($"SHA-256 verification failed!\nExpected: {expectedHash}\nActual: {actualHash}");
-                }
-            }
+            File.Move(tmpFile, destFile, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
+            throw;
         }
 
-        File.Move(tmpFile, destFile, overwrite: true);
-        progress?.Report((100, "Verified cleanly — launching installer..."));
+        progress?.Report((100, "SHA-256 verified — launching installer..."));
         return destFile;
+    }
+
+    /// <summary>True for exactly 64 hexadecimal characters.</summary>
+    public static bool IsSha256Hex(string? value) =>
+        value is { Length: 64 } && value.All(Uri.IsHexDigit);
+
+    private static bool HasPeHeader(string path)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            return fs.ReadByte() == 'M' && fs.ReadByte() == 'Z';
+        }
+        catch { return false; }
     }
 
     public static void LaunchInstaller(string installerPath)
@@ -192,8 +224,13 @@ public class AppUpdateService
     {
         foreach (var rawLine in shaSumsContent.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            var parts = rawLine.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2 && parts[1].Trim().Equals(fileName, StringComparison.OrdinalIgnoreCase))
+            var parts = rawLine.Trim().Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            // sha256sum format: "<digest>  <name>" (text) or "<digest> *<name>" (binary mode);
+            // the name may contain spaces.
+            string name = parts[1].Trim();
+            if (name.StartsWith('*')) name = name[1..];
+            if (name.Equals(fileName, StringComparison.OrdinalIgnoreCase))
                 return parts[0].Trim().ToLowerInvariant();
         }
         return null;

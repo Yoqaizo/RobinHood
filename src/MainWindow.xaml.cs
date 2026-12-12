@@ -98,6 +98,7 @@ public partial class MainWindow : Window
         _launchOptSaveTimer.Tick += (_, _) => { _launchOptSaveTimer.Stop(); CommitLaunchOptionsAutoSave(); };
         _lanPeerPingTimer.Tick += async (_, _) => await PingAllLanPeersAsync();
         _pingTimer.Tick += async (_, _) => await RefreshLivePingAsync();
+        InitializeEngines();
         InitializeStudio();
         Loaded += MainWindow_Loaded;
     }
@@ -134,7 +135,9 @@ public partial class MainWindow : Window
         LanPeersListBox.ItemsSource = _lanPeers;
 
         bool migratedLibrary = false;
-        foreach (var g in _storageService.LoadLibrary())
+        var loadedGames = _storageService.LoadLibrary();
+        ReportUnreadableDataFiles();
+        foreach (var g in loadedGames)
         {
             if (!StorageService.IsValidSteamId64(g.Config.AccountSteamId) ||
                 string.Equals(g.Config.AccountSteamId.Trim(), StorageService.LegacyExampleSteamId, StringComparison.Ordinal))
@@ -193,7 +196,40 @@ public partial class MainWindow : Window
         AppUpdateTitleText.Text = $"Robin Hood v{App.AppVersion}";
 
         AppendLog($"Robin Hood v{App.AppVersion} initialized — Auto-synced to {App.StartupRefreshRateHz}Hz display.");
-        AppendLog($"Built-in GBE Fork engine {_engineService.VersionTag} bundled and ready — nothing to install.");
+        // The engine version tags are SHA-256 fingerprints of the embedded payloads (about 50 MB). Compute
+        // them off the UI thread so they never delay the first frame; this also warms the hash for the
+        // first PATCH. A damaged payload is reported here instead of failing window construction.
+        _ = Task.Run(() =>
+        {
+            string line;
+            try
+            {
+                line = $"Built-in engines bundled and ready — nothing to install: Next-Gen {_engineService.VersionTag}, Legacy Stable {_legacyEngineService.VersionTag}.";
+            }
+            catch (Exception ex)
+            {
+                line = $"[ERROR] Built-in engine check failed: {ex.Message}";
+            }
+            Dispatcher.BeginInvoke(() => AppendLog(line));
+        });
+    }
+
+    /// <summary>
+    /// library.json / preferences.json that could not be read were copied aside by StorageService before
+    /// anything replaced them. Tell the user where, once the window is visible.
+    /// </summary>
+    private void ReportUnreadableDataFiles()
+    {
+        var notes = new List<string>();
+        if (_storageService.LastLibraryLoadFailed)
+            notes.Add("Your game library could not be read, so Robin Hood started with an empty library." +
+                      (_storageService.LastLibraryBackupPath != null ? $"\nAn exact copy of the unreadable file was kept at:\n{_storageService.LastLibraryBackupPath}" : ""));
+        if (_storageService.LastPreferencesBackupPath != null)
+            notes.Add($"Your settings could not be read and were reset to defaults.\nAn exact copy of the unreadable file was kept at:\n{_storageService.LastPreferencesBackupPath}");
+        if (notes.Count == 0) return;
+        foreach (var n in notes) AppendLog("[WARN] " + n.Replace("\n", " "));
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            MessageBox.Show(this, string.Join("\n\n", notes), "Robin Hood", MessageBoxButton.OK, MessageBoxImage.Warning));
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -750,6 +786,19 @@ public partial class MainWindow : Window
         AppIdModalSubText.Text = T("AppIdModalSub");
         AppIdModalConfirmBtn.Content = T("AppIdModalConfirm");
         AppIdModalSkipBtn.Content = T("AppIdModalSkip");
+
+        LblEngineBackend.Text = T("LblEngineBackend");
+        EngineModalTitleText.Text = T("EngineModalTitle");
+        EngineModalSubText.Text = T("EngineModalSub");
+        EngineLegacyDescText.Text = T("EngineLegacyDesc");
+        EngineNextGenDescText.Text = T("EngineNextGenDesc");
+        EngineModesHeaderText.Text = T("EngineModesHdr");
+        EngineModeRegularDesc.Text = T("EngineModeRegularDesc");
+        EngineModeExperimentalDesc.Text = T("EngineModeExperimentalDesc");
+        EngineModeColdDesc.Text = T("EngineModeColdDesc");
+        EngineModalConfirmBtn.Content = T("EngineModalConfirm");
+        EngineModalCancelBtn.Content = T("EngineModalCancel");
+        if (_currentGame != null) RefreshEngineStatus(_currentGame);
 
         GuideHeaderTitle.Text = T("GuideTitle");
         GuideHeaderSub.Text = T("GuideSub");

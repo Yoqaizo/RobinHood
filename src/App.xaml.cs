@@ -57,12 +57,23 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // 0. Headless installation self-test (developer/QA only, no window, no user data): see SelfTestRunner.
+        // MainWindow is created explicitly at the end of this method (no StartupUri), so returning early here
+        // guarantees no window is built and the user's library is never loaded or saved.
+        if (e.Args.Length >= 2 && string.Equals(e.Args[0], RobinHood.Services.SelfTestRunner.Switch, StringComparison.OrdinalIgnoreCase))
+        {
+            Shutdown(RobinHood.Services.SelfTestRunner.Run(e.Args[1]));
+            return;
+        }
+
         // 1. Single-Instance Guard: prevent two Robin Hood instances from colliding on library.json
         try
         {
             _instanceMutex = new Mutex(true, SingleInstanceMutexName, out _ownsMutex);
             if (!_ownsMutex)
             {
+                // Returning before the window is created: a second MainWindow would load and save
+                // library.json underneath the running instance.
                 TryFocusExistingWindow();
                 Shutdown(0);
                 return;
@@ -88,6 +99,22 @@ public partial class App : Application
         catch { }
 
         base.OnStartup(e);
+
+        // 4. Main window (created here rather than via StartupUri so the early exits above never build it).
+        // If the window cannot be built, report it and exit instead of leaving a windowless process
+        // that holds the single-instance mutex.
+        try
+        {
+            var window = new MainWindow();
+            MainWindow = window;
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            string log = WriteCrashLog("MainWindow startup", ex);
+            MessageBox.Show($"Robin Hood could not start:\n{ex.Message}\n\nDetails: {log}", "Robin Hood", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

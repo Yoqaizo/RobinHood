@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "engine": "legacy-stable",
+  "displayName": "Legacy Stable",
+  "upstream": "Mr_Goldberg/goldberg_emulator",
+  "upstreamVersion": "master 475342f0 (2023-05-09)",
+  "sourceArchive": "goldberg_emulator-master.zip",
+  "sourceArchiveSha256": "be045ca5df9e2173b1c3bd6858e0daf565e07f41aa6c0209073a809accb8c3f0",
+  "notes": "Authentic regular build (x86 + x64) from the pinned upstream source with upstream build_win_release.bat; only the line endings of the extracted .bat files were normalised to CRLF so cmd.exe can run them.",
+  "buildInputsSha256": "cf0dc13a488118cabcb3188d937ccb368a51324273e6c8f3f3f1c062b42eb8c7",
+  "toolchain": "MSVC cl 19.44.35230 (VC tools 14.44.35207); Windows SDK 10.0.26100.0; vcpkg ports 2023.04.15 + tool 2024-03-14; protobuf 3.21.12 static (x86-windows-static,x64-windows-static)",
+  "payloadSha256": "47777641833704b77999ca173847648f115a871148bcafce30a7454050459842",
+  "files": [
+    { "path": "LICENSE.txt", "size": 7652, "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118", "arch": "data" },
+    { "path": "Readme_release.txt", "size": 13992, "sha256": "fbebd3721529e9a556afd39577e00458bd893d0a6b17dbca438c1122b652c1a0", "arch": "data" },
+    { "path": "x64/steam_api64.dll", "size": 1502720, "sha256": "76e0c73f2c3f53294df0ad0fc4f3bfdb517931fdcf89c7a5927eadcfc087fe59", "arch": "x64" },
+    { "path": "x86/steam_api.dll", "size": 1244672, "sha256": "f92691262c538b3426507becb4bf2393d85d7c970faa3608977c903856a77fb8", "arch": "x86" }
+  ]
+}

@@ -50,17 +50,43 @@ public class StorageService
         GlobalGseSavesDir = Path.Combine(roaming, "GSE Saves");
     }
 
+    /// <summary>True when the last <see cref="LoadLibrary"/> could not parse library.json.</summary>
+    public bool LastLibraryLoadFailed { get; private set; }
+
+    /// <summary>Where the unreadable library.json was preserved, if a load failed.</summary>
+    public string? LastLibraryBackupPath { get; private set; }
+
+    /// <summary>Exact copy of a preferences.json that could not be read (it is then replaced by defaults).</summary>
+    public string? LastPreferencesBackupPath { get; private set; }
+
     public List<ManagedGameEntry> LoadLibrary()
     {
+        LastLibraryLoadFailed = false;
+        LastLibraryBackupPath = null;
         try
         {
             if (File.Exists(LibraryFilePath))
             {
                 string json = File.ReadAllText(LibraryFilePath);
-                return JsonSerializer.Deserialize<List<ManagedGameEntry>>(json) ?? new();
+                var games = JsonSerializer.Deserialize<List<ManagedGameEntry>>(json) ?? new();
+                games.RemoveAll(g => g == null);
+                LibraryMigration.Apply(games);
+                return games;
             }
         }
-        catch { }
+        catch
+        {
+            // Previously the empty list returned here was saved over library.json on exit, losing the
+            // whole library. Keep an exact copy of the unreadable file first.
+            LastLibraryLoadFailed = true;
+            try
+            {
+                string backup = Path.Combine(AppDataDir, $"library.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                File.Copy(LibraryFilePath, backup, overwrite: false);
+                LastLibraryBackupPath = backup;
+            }
+            catch { }
+        }
         return new();
     }
 
@@ -92,7 +118,18 @@ public class StorageService
                 existed = true;
             }
         }
-        catch { }
+        catch
+        {
+            // The defaults below are saved over the file, so keep an exact copy of the unreadable one first.
+            prefs = new AppPreferences();
+            try
+            {
+                string backup = Path.Combine(AppDataDir, $"preferences.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                File.Copy(PreferencesFilePath, backup, overwrite: false);
+                LastPreferencesBackupPath = backup;
+            }
+            catch { }
+        }
 
         bool needsSave = !existed;
 
@@ -168,6 +205,17 @@ public class StorageService
     public string GetGameSaveDirectory(ManagedGameEntry game)
     {
         string appFolder = string.IsNullOrWhiteSpace(game.AppId) ? "" : game.AppId.Trim();
+
+        // Legacy Stable (original Goldberg) keeps its own layout: %AppData%\Goldberg SteamEmu Saves\<appid>,
+        // or <dll folder>\<local_save.txt>\<appid> for portable saves (see upstream settings_parser.cpp).
+        if (game.AppliedBackend == EngineBackend.LegacyStable)
+        {
+            string? local = LegacyConfigAdapter.BuildLocalSaveFile(game.Config);
+            string legacyRoot = local != null && game.DetectedDlls.Count > 0
+                ? Path.GetFullPath(Path.Combine(game.DetectedDlls[0].Directory, local))
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Goldberg SteamEmu Saves");
+            return string.IsNullOrEmpty(appFolder) ? legacyRoot : Path.Combine(legacyRoot, appFolder);
+        }
 
         if (game.Config.UsePortableSaves)
         {

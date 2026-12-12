@@ -279,8 +279,12 @@ public partial class MainWindow : Window
             if (info.UpdateAvailable)
             {
                 AppUpdateTitleText.Text = $"Update Available: v{info.LatestVersion} (Current: v{App.AppVersion})";
-                AppUpdateStatusText.Text = $"A verified update is ready to download from GitHub Releases ({info.TagName}).";
-                InstallAppUpdateBtn.Visibility = string.IsNullOrWhiteSpace(info.InstallerDownloadUrl) ? Visibility.Collapsed : Visibility.Visible;
+                // Same rule as the manual check: offer Install only when the update can pass verification.
+                bool verifiable = !string.IsNullOrWhiteSpace(info.InstallerDownloadUrl) && !string.IsNullOrWhiteSpace(info.ChecksumsDownloadUrl);
+                AppUpdateStatusText.Text = verifiable
+                    ? $"A verified update is ready to download from GitHub Releases ({info.TagName})."
+                    : $"Version v{info.LatestVersion} is available on GitHub ({info.TagName}).";
+                InstallAppUpdateBtn.Visibility = verifiable ? Visibility.Visible : Visibility.Collapsed;
                 AppendLog($"[UPDATE] Robin Hood v{info.LatestVersion} is available in SETTINGS -> Updates & Backup.");
                 SetFooter($"Update available: Robin Hood v{info.LatestVersion}");
             }
@@ -300,10 +304,15 @@ public partial class MainWindow : Window
             if (info.UpdateAvailable)
             {
                 AppUpdateTitleText.Text = $"Update Available: v{info.LatestVersion} (Current: v{App.AppVersion})";
-                AppUpdateStatusText.Text = string.IsNullOrWhiteSpace(info.InstallerDownloadUrl)
+                bool hasInstaller = !string.IsNullOrWhiteSpace(info.InstallerDownloadUrl);
+                bool verifiable = hasInstaller && !string.IsNullOrWhiteSpace(info.ChecksumsDownloadUrl);
+                AppUpdateStatusText.Text = !hasInstaller
                     ? $"Version v{info.LatestVersion} is available on GitHub."
-                    : $"Ready to download {info.InstallerFileName} with SHA-256 verification.";
-                InstallAppUpdateBtn.Visibility = string.IsNullOrWhiteSpace(info.InstallerDownloadUrl) ? Visibility.Collapsed : Visibility.Visible;
+                    : verifiable
+                        ? $"Ready to download {info.InstallerFileName}. It is installed only if its SHA-256 matches the published checksum."
+                        : $"Version v{info.LatestVersion} has no published SHA-256 checksum, so it cannot be verified. Download it from the GitHub release page instead.";
+                // Only offer the button when the update can actually pass verification.
+                InstallAppUpdateBtn.Visibility = verifiable ? Visibility.Visible : Visibility.Collapsed;
                 SetFooter($"Update available: v{info.LatestVersion}");
             }
             else

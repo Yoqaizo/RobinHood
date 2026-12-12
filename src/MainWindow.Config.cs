@@ -136,25 +136,57 @@ public partial class MainWindow : Window
         if (!game.IsPatched || string.IsNullOrWhiteSpace(game.GameDirectory) || !Directory.Exists(game.GameDirectory))
             return;
 
-        // Capture a thread-safe snapshot on the UI thread before writing on a background thread
-        var snapshot = new ManagedGameEntry
+        // Fix an invalid SteamID on the live entry BEFORE snapshotting. Previously the fix happened on
+        // the throw-away snapshot, so every auto-save wrote a new random SteamID to disk.
+        if (!StorageService.IsValidSteamId64(game.Config.AccountSteamId) ||
+            string.Equals(game.Config.AccountSteamId.Trim(), StorageService.LegacyExampleSteamId, StringComparison.Ordinal))
         {
-            Name = game.Name,
-            AppId = game.AppId,
-            GameDirectory = game.GameDirectory,
-            ExecutablePath = game.ExecutablePath,
-            PatchMode = game.PatchMode,
-            IsPatched = game.IsPatched,
-            DetectedDlls = game.DetectedDlls.ToList(),
-            Config = game.Config.Clone()
-        };
-        var coreSnap = PeekReadyEngine();
+            game.Config.AccountSteamId = StorageService.GenerateRandomSteamId64();
+            _storageService.SaveLibrary(_library);
+        }
 
+        // Everything below runs under the same gate as patching / Undo All, and the deployed state is read
+        // only AFTER acquiring it: a sync queued behind an engine switch must see the NEW engine (or a
+        // folder that was just restored by Undo All) and never write the previous engine's format.
         await _diskSyncGate.WaitAsync();
         try
         {
+            if (!game.IsPatched || string.IsNullOrWhiteSpace(game.GameDirectory) || !Directory.Exists(game.GameDirectory))
+                return;
+
+            // Settings are written in the format of the engine that is DEPLOYED in the folder, which can
+            // differ from the one selected until the user presses PATCH.
+            var appliedBackend = game.AppliedBackend ?? EngineBackend.NextGen;
+            var appliedMode = game.AppliedPatchMode ?? game.PatchMode;
+
+            // Capture a thread-safe snapshot on the UI thread before writing on a background thread
+            var snapshot = new ManagedGameEntry
+            {
+                Name = game.Name,
+                AppId = game.AppId,
+                GameDirectory = game.GameDirectory,
+                ExecutablePath = game.ExecutablePath,
+                PatchMode = appliedMode,
+                IsPatched = game.IsPatched,
+                DetectedDlls = game.DetectedDlls.ToList(),
+                Config = game.Config.Clone()
+            };
+            var legacyPatcher = _deploymentService.LegacyPatcher;
+
             await Task.Run(() =>
             {
+                if (appliedBackend == EngineBackend.LegacyStable)
+                {
+                    // Legacy Stable reads plain-text files only; never write configs.*.ini here.
+                    var manifest = _journalService.LoadOrCreateManifest(snapshot.GameDirectory);
+                    foreach (var dllDir in snapshot.DetectedDlls.Select(d => d.Directory).Distinct(StringComparer.OrdinalIgnoreCase))
+                        legacyPatcher.WriteSettings(snapshot.GameDirectory, manifest, Path.Combine(dllDir, "steam_settings"), snapshot, _ => { });
+                    _journalService.SaveManifest(snapshot.GameDirectory, manifest);
+                    return;
+                }
+
+                // Engine lookup verifies files (hashing), so it runs here rather than on the UI thread.
+                var coreSnap = PeekReadyEngine();
                 var targetDirs = snapshot.DetectedDlls.Count > 0 && snapshot.PatchMode != PatchMode.ColdClientLoader
                     ? snapshot.DetectedDlls.Select(d => Path.Combine(d.Directory, "steam_settings")).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                     : new List<string> { Path.Combine(snapshot.GameDirectory, "steam_settings") };

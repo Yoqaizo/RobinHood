@@ -202,27 +202,96 @@ public class TroubleshooterService
     /// Transparently unpacks the built-in Nemirtingas Epic Emulator DLL embedded inside RobinHood.exe.
     /// Zero external files or user imports required.
     /// </summary>
+    /// <summary>
+    /// Trusted SHA-256 and size of EOSSDK-Win64-Shipping.dll inside Assets\EpicFix.dll.gz. A unit test
+    /// fails if the embedded payload changes without these values being updated.
+    /// </summary>
+    public const string EpicFixDllSha256 = "69cf7268ac6991a8ceea836eef2096a360d102a402bd1fe4917ec4203e2c3622";
+    public const long EpicFixDllSize = 14_115_328;
+
+    private static readonly SemaphoreSlim EpicFixGate = new(1, 1);
+    private static readonly object EpicFixVerifiedLock = new();
+    private static (string Path, long Length, DateTime WriteUtc)? _epicFixVerified;
+
+    /// <summary>
+    /// Returns the built-in Nemirtingas Epic Emulator DLL, unpacking it from inside RobinHood.exe only
+    /// when the cached copy is missing or does not match the trusted SHA-256 (a truncated copy, or one
+    /// left by an older RobinHood). The cache is hashed once per process, not on every fix.
+    /// </summary>
     private string EnsureBuiltInEpicFixDll(Action<string> log)
     {
-        if (File.Exists(CachedEpicFixDllPath) && new FileInfo(CachedEpicFixDllPath).Length > 1_000_000)
-            return CachedEpicFixDllPath;
-
-        Directory.CreateDirectory(_cachedEpicFixDir);
-        var asm = Assembly.GetExecutingAssembly();
-        using var resStream = asm.GetManifestResourceStream(EmbeddedEpicFixResourceName);
-        if (resStream == null)
-            throw new InvalidOperationException("Built-in Epic EOS emulator payload is missing from assembly resources.");
-
-        string tmpPath = CachedEpicFixDllPath + ".tmp";
-        using (var gz = new GZipStream(resStream, CompressionMode.Decompress))
-        using (var outFs = File.Create(tmpPath))
+        EpicFixGate.Wait();
+        try
         {
-            gz.CopyTo(outFs);
-        }
+            if (IsCachedEpicFixValid())
+                return CachedEpicFixDllPath;
 
-        File.Move(tmpPath, CachedEpicFixDllPath, overwrite: true);
-        log("  -> Prepared built-in Nemirtingas Epic Emulator payload cleanly.");
-        return CachedEpicFixDllPath;
+            Directory.CreateDirectory(_cachedEpicFixDir);
+            var asm = Assembly.GetExecutingAssembly();
+            using var resStream = asm.GetManifestResourceStream(EmbeddedEpicFixResourceName);
+            if (resStream == null)
+                throw new InvalidOperationException("Built-in Epic EOS emulator payload is missing from assembly resources.");
+
+            string tmpPath = CachedEpicFixDllPath + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            try
+            {
+                string actual;
+                using (var gz = new GZipStream(resStream, CompressionMode.Decompress))
+                using (var outFs = File.Create(tmpPath))
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var hashing = new System.Security.Cryptography.CryptoStream(outFs, sha, System.Security.Cryptography.CryptoStreamMode.Write))
+                {
+                    gz.CopyTo(hashing);
+                    hashing.FlushFinalBlock();
+                    actual = Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+                }
+
+                if (!string.Equals(actual, EpicFixDllSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The built-in Epic EOS emulator failed SHA-256 verification; it was not used.");
+
+                File.Move(tmpPath, CachedEpicFixDllPath, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            }
+
+            RememberEpicFixVerified();
+            log("  -> Prepared and verified the built-in Nemirtingas Epic Emulator payload.");
+            return CachedEpicFixDllPath;
+        }
+        finally
+        {
+            EpicFixGate.Release();
+        }
+    }
+
+    private bool IsCachedEpicFixValid()
+    {
+        var fi = new FileInfo(CachedEpicFixDllPath);
+        if (!fi.Exists || fi.Length != EpicFixDllSize) return false;
+        lock (EpicFixVerifiedLock)
+        {
+            if (_epicFixVerified is { } v && v.Path == fi.FullName && v.Length == fi.Length && v.WriteUtc == fi.LastWriteTimeUtc)
+                return true;
+        }
+        try
+        {
+            using var fs = fi.OpenRead();
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            if (!string.Equals(Convert.ToHexString(sha.ComputeHash(fs)), EpicFixDllSha256, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        catch { return false; }
+        RememberEpicFixVerified();
+        return true;
+    }
+
+    private void RememberEpicFixVerified()
+    {
+        var fi = new FileInfo(CachedEpicFixDllPath);
+        lock (EpicFixVerifiedLock)
+            _epicFixVerified = (fi.FullName, fi.Length, fi.LastWriteTimeUtc);
     }
 
     // FIX 1: "Failed to load steam overlay dll. Error code: 126" & Shift+Tab Overlay
@@ -373,15 +442,12 @@ public class TroubleshooterService
                 }
             }
 
-            string permBaseDir = (core != null && core.IsValid && Directory.Exists(core.InstallDirectory))
-                ? core.InstallDirectory
-                : gameDir;
             string? permClient32 = (core != null && !string.IsNullOrEmpty(core.SteamClient32) && File.Exists(core.SteamClient32))
                 ? core.SteamClient32 : null;
             string? permClient64 = (core != null && !string.IsNullOrEmpty(core.SteamClient64) && File.Exists(core.SteamClient64))
                 ? core.SteamClient64 : null;
 
-            int regFixed = EnsureMissingSteamRegistryKeys(permBaseDir, permClient32, permClient64, log);
+            int regFixed = EnsureMissingSteamRegistryKeys(permClient32, permClient64, log);
             res.ActionsTaken += regFixed;
 
             _journal.SaveManifest(gameDir, manifest);
@@ -622,37 +688,116 @@ public class TroubleshooterService
         return null;
     }
 
-    private static int EnsureMissingSteamRegistryKeys(string permanentBaseDir, string? permClient32, string? permClient64, Action<string> log)
+    /// <summary>
+    /// The real Steam install folder from HKLM, or null. Only returned when steam.exe exists there.
+    /// </summary>
+    public static string? FindRealSteamInstall()
+    {
+        foreach (var path in new[] { @"SOFTWARE\WOW6432Node\Valve\Steam", @"SOFTWARE\Valve\Steam" })
+        {
+            try
+            {
+                using var k = Registry.LocalMachine.OpenSubKey(path);
+                if (k?.GetValue("InstallPath") is string dir && File.Exists(Path.Combine(dir, "steam.exe")))
+                    return dir;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A value is "missing" when it is blank, or when an older RobinHood pointed it into its own
+    /// versioned engine cache and that path no longer exists. Values that point anywhere else are
+    /// never considered missing, so a real or user-chosen Steam setup is never overwritten.
+    /// </summary>
+    private static bool IsMissingOrStaleRobinHoodValue(object? value)
+    {
+        if (value is not string s || string.IsNullOrWhiteSpace(s)) return true;
+        string norm = s.Replace('/', '\\');
+        string ownRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RobinHood");
+        if (!norm.StartsWith(ownRoot, StringComparison.OrdinalIgnoreCase)) return false;
+        return !File.Exists(norm) && !Directory.Exists(norm);
+    }
+
+    /// <summary>
+    /// Prepares %LocalAppData%\RobinHood\SteamShim: a stable, non-versioned folder with copies of the
+    /// engine's steamclient DLLs, so registry values never point into a cache folder that a later
+    /// update deletes. Returns the folder and the DLL paths inside it (null when unavailable).
+    /// </summary>
+    private static (string? Dir, string? Client32, string? Client64) PrepareSteamShim(string? client32, string? client64, Action<string> log)
+    {
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RobinHood", "SteamShim");
+            Directory.CreateDirectory(dir);
+            string? Copy(string? src, string name)
+            {
+                if (string.IsNullOrEmpty(src) || !File.Exists(src)) return null;
+                string dst = Path.Combine(dir, name);
+                var a = new FileInfo(src); var b = new FileInfo(dst);
+                // Same size is not same content (a new engine build can keep the size): compare hashes.
+                if (!b.Exists || b.Length != a.Length || !SameFileContent(src, dst))
+                {
+                    string tmp = dst + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+                    File.Copy(src, tmp, overwrite: true);
+                    File.Move(tmp, dst, overwrite: true);
+                }
+                return dst;
+            }
+            return (dir, Copy(client32, "steamclient.dll"), Copy(client64, "steamclient64.dll"));
+        }
+        catch (Exception ex)
+        {
+            log($"  -> [WARN] Could not prepare the SteamShim folder: {ex.Message}");
+            return (null, null, null);
+        }
+    }
+
+    private static int EnsureMissingSteamRegistryKeys(string? engineClient32, string? engineClient64, Action<string> log)
     {
         int written = 0;
         try
         {
+            string? realSteam = FindRealSteamInstall();
+            var shim = PrepareSteamShim(engineClient32, engineClient64, log);
+
+            // SteamPath must name a folder that exists: the real Steam install if there is one,
+            // otherwise the stable shim. Never the game folder, never a versioned cache folder.
+            string? steamPath = realSteam ?? shim.Dir;
+            string? steamExe = realSteam != null ? Path.Combine(realSteam, "steam.exe") : null;
+
             using var steamKey = Registry.CurrentUser.CreateSubKey(@"Software\Valve\Steam", writable: true);
             if (steamKey != null)
             {
-                if (string.IsNullOrWhiteSpace(steamKey.GetValue("SteamPath") as string))
+                if (steamPath != null && IsMissingOrStaleRobinHoodValue(steamKey.GetValue("SteamPath")))
                 {
-                    steamKey.SetValue("SteamPath", permanentBaseDir.Replace('\\', '/'), RegistryValueKind.String);
+                    steamKey.SetValue("SteamPath", steamPath.Replace('\\', '/'), RegistryValueKind.String);
                     written++;
                 }
-                if (string.IsNullOrWhiteSpace(steamKey.GetValue("SteamExe") as string))
+                // Only ever point SteamExe at a steam.exe that really exists.
+                if (steamExe != null && File.Exists(steamExe) && IsMissingOrStaleRobinHoodValue(steamKey.GetValue("SteamExe")))
                 {
-                    steamKey.SetValue("SteamExe", Path.Combine(permanentBaseDir, "steam.exe").Replace('\\', '/'), RegistryValueKind.String);
+                    steamKey.SetValue("SteamExe", steamExe.Replace('\\', '/'), RegistryValueKind.String);
                     written++;
+                }
+                else if (steamExe == null && string.IsNullOrWhiteSpace(steamKey.GetValue("SteamExe") as string))
+                {
+                    log("  -> SteamExe left unset: no real Steam install was found, and RobinHood never registers a steam.exe that does not exist.");
                 }
             }
 
             using var activeKey = Registry.CurrentUser.CreateSubKey(@"Software\Valve\Steam\ActiveProcess", writable: true);
             if (activeKey != null)
             {
-                if (string.IsNullOrWhiteSpace(activeKey.GetValue("SteamClientDll") as string) && !string.IsNullOrEmpty(permClient32))
+                if (shim.Client32 != null && IsMissingOrStaleRobinHoodValue(activeKey.GetValue("SteamClientDll")))
                 {
-                    activeKey.SetValue("SteamClientDll", permClient32, RegistryValueKind.String);
+                    activeKey.SetValue("SteamClientDll", shim.Client32, RegistryValueKind.String);
                     written++;
                 }
-                if (string.IsNullOrWhiteSpace(activeKey.GetValue("SteamClientDll64") as string) && !string.IsNullOrEmpty(permClient64))
+                if (shim.Client64 != null && IsMissingOrStaleRobinHoodValue(activeKey.GetValue("SteamClientDll64")))
                 {
-                    activeKey.SetValue("SteamClientDll64", permClient64, RegistryValueKind.String);
+                    activeKey.SetValue("SteamClientDll64", shim.Client64, RegistryValueKind.String);
                     written++;
                 }
                 if (string.IsNullOrWhiteSpace(activeKey.GetValue("Universe") as string))
@@ -673,7 +818,7 @@ public class TroubleshooterService
             }
 
             if (written > 0)
-                log($"  -> Safely initialized {written} missing HKCU\\Software\\Valve\\Steam registry value(s).");
+                log($"  -> Safely initialized {written} missing HKCU\\Software\\Valve\\Steam registry value(s){(realSteam != null ? " using your Steam install" : " using the RobinHood SteamShim folder")}.");
             else
                 log("  -> Existing HKCU\\Software\\Valve\\Steam registry values already present (untouched).");
         }
@@ -696,26 +841,20 @@ public class TroubleshooterService
             .ToList();
     }
 
-    private static IEnumerable<string> SafeEnumerateFiles(string root, string pattern)
+    private static bool SameFileContent(string x, string y)
     {
-        var stack = new Stack<string>();
-        stack.Push(root);
-        while (stack.Count > 0)
+        try
         {
-            string current = stack.Pop();
-            string[] files = Array.Empty<string>();
-            try { files = Directory.GetFiles(current, pattern); } catch { }
-            foreach (var f in files) yield return f;
-
-            string[] dirs = Array.Empty<string>();
-            try { dirs = Directory.GetDirectories(current); } catch { }
-            foreach (var d in dirs)
-            {
-                if (!Path.GetFileName(d).Equals(GameScannerService.BackupFolderName, StringComparison.OrdinalIgnoreCase))
-                    stack.Push(d);
-            }
+            using var fx = File.OpenRead(x);
+            using var fy = File.OpenRead(y);
+            return System.Security.Cryptography.SHA256.HashData(fx).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(fy));
         }
+        catch { return false; }
     }
+
+    // Same walk as the scanner (skips the legacy backup folder, never follows junctions/symlinks).
+    private static IEnumerable<string> SafeEnumerateFiles(string root, string pattern) =>
+        GameScannerService.SafeEnumerateFiles(root, pattern);
 
     private static string MapSteamLangToEpicCode(string? steamLang)
     {

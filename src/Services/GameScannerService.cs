@@ -88,7 +88,36 @@ public class GameScannerService
             _configReader.TryLoadFromSteamSettings(existingSettingsDir ?? Path.Combine(gameDir, "steam_settings"), entry.Config, gameDir);
         }
 
+        // Record which engine is on disk for a folder that is already patched, so Launch, Update All and
+        // the settings sync follow the real deployment from the first moment (not only after a restart).
+        if (entry.IsPatched && !hasColdClient && LooksLikeLegacyDeployment(entry.DetectedDlls))
+        {
+            entry.Backend = EngineBackend.LegacyStable;
+            entry.AppliedBackend = EngineBackend.LegacyStable;
+            entry.AppliedPatchMode = null;
+            entry.DeploymentState = DeploymentState.Unknown;
+        }
+        LibraryMigration.Apply(new[] { entry });   // Next-Gen inference for any other patched folder
+
         return entry;
+    }
+
+    /// <summary>
+    /// A folder patched by RobinHood's Legacy Stable has the original-Goldberg text settings it writes
+    /// (force_account_name.txt) next to a steam_api DLL and none of Next-Gen's configs.*.ini files.
+    /// </summary>
+    private static bool LooksLikeLegacyDeployment(IEnumerable<DetectedDllInfo> dlls)
+    {
+        bool legacy = false;
+        foreach (var dir in dlls.Select(d => Path.Combine(d.Directory, "steam_settings")).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Directory.Exists(dir)) continue;
+            if (File.Exists(Path.Combine(dir, "configs.user.ini")) || File.Exists(Path.Combine(dir, "configs.main.ini")))
+                return false;
+            if (File.Exists(Path.Combine(dir, "force_account_name.txt")))
+                legacy = true;
+        }
+        return legacy;
     }
 
     public List<ManagedGameEntry> ScanLibraryRoot(string libraryRoot, GbeConfigProfile defaultProfile)
@@ -244,7 +273,19 @@ public class GameScannerService
         return string.Empty;
     }
 
-    private static IEnumerable<string> SafeEnumerateFiles(string root, string pattern)
+    private static readonly EnumerationOptions NoReparseDirs = new()
+    {
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false
+    };
+
+    /// <summary>
+    /// Recursive file search that never follows junctions or symbolic links: a link inside a game
+    /// folder could point outside it (patch, fix and cleanup code must not act there) or form a loop.
+    /// Unreadable folders are skipped. Also used by TroubleshooterService.
+    /// </summary>
+    internal static IEnumerable<string> SafeEnumerateFiles(string root, string pattern)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -256,7 +297,7 @@ public class GameScannerService
             foreach (var f in files) yield return f;
 
             string[] dirs = Array.Empty<string>();
-            try { dirs = Directory.GetDirectories(current); } catch { }
+            try { dirs = Directory.GetDirectories(current, "*", NoReparseDirs); } catch { }
             foreach (var d in dirs)
             {
                 if (!Path.GetFileName(d).Equals(BackupFolderName, StringComparison.OrdinalIgnoreCase))

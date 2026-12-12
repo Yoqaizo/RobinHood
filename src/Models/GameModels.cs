@@ -281,13 +281,13 @@ public class ManagedGameEntry : INotifyPropertyChanged
     public PatchMode PatchMode
     {
         get => _patchMode;
-        set { _patchMode = value; OnPropertyChanged(); OnPropertyChanged(nameof(PatchModeLabel)); }
+        set { _patchMode = value; OnPropertyChanged(); OnPropertyChanged(nameof(PatchModeLabel)); NotifyEngineLabels(); }
     }
 
     public bool IsPatched
     {
         get => _isPatched;
-        set { _isPatched = value; OnPropertyChanged(); OnPropertyChanged(nameof(StatusLabel)); OnPropertyChanged(nameof(StatusColorHex)); OnPropertyChanged(nameof(SidebarTitleColorHex)); }
+        set { _isPatched = value; OnPropertyChanged(); OnPropertyChanged(nameof(StatusLabel)); OnPropertyChanged(nameof(StatusColorHex)); OnPropertyChanged(nameof(SidebarTitleColorHex)); OnPropertyChanged(nameof(RequiresPatchTransition)); }
     }
 
     public string CoreVersionUsed
@@ -300,6 +300,99 @@ public class ManagedGameEntry : INotifyPropertyChanged
     {
         get => _lastModified;
         set { _lastModified = value; OnPropertyChanged(); }
+    }
+
+    // ---- Engine backend: desired selection vs what is actually deployed on disk ----
+    // Desired = Backend + PatchMode (PatchMode keeps its original meaning: the Next-Gen mode).
+    // Applied = Applied* fields, written only after a deployment fully succeeds.
+    // Records saved before 0.9.2 have none of these keys: Backend defaults to NextGen and
+    // LibraryMigration fills the applied fields for games that were already patched.
+
+    private EngineBackend _backend = EngineBackend.NextGen;
+    private EngineBackend? _appliedBackend;
+    private PatchMode? _appliedPatchMode;
+    private string _appliedEngineFingerprint = string.Empty;
+    private string _appliedArchitecture = string.Empty;
+    private DateTime? _appliedAt;
+    private DeploymentState _deploymentState = DeploymentState.None;
+
+    /// <summary>The backend the user wants for this game. Changing it never patches by itself.</summary>
+    public EngineBackend Backend
+    {
+        get => _backend;
+        set { _backend = value; OnPropertyChanged(); NotifyEngineLabels(); }
+    }
+
+    /// <summary>The backend currently deployed in the game folder, or null when none is.</summary>
+    public EngineBackend? AppliedBackend
+    {
+        get => _appliedBackend;
+        set { _appliedBackend = value; OnPropertyChanged(); NotifyEngineLabels(); }
+    }
+
+    /// <summary>The Next-Gen mode currently deployed, or null (also null for Legacy Stable).</summary>
+    public PatchMode? AppliedPatchMode
+    {
+        get => _appliedPatchMode;
+        set { _appliedPatchMode = value; OnPropertyChanged(); NotifyEngineLabels(); }
+    }
+
+    /// <summary>SHA-256 prefix of the engine payload that was deployed.</summary>
+    public string AppliedEngineFingerprint
+    {
+        get => _appliedEngineFingerprint;
+        set { _appliedEngineFingerprint = value ?? string.Empty; OnPropertyChanged(); }
+    }
+
+    /// <summary>Architectures deployed, for example "x64" or "x86+x64".</summary>
+    public string AppliedArchitecture
+    {
+        get => _appliedArchitecture;
+        set { _appliedArchitecture = value ?? string.Empty; OnPropertyChanged(); }
+    }
+
+    public DateTime? AppliedAt
+    {
+        get => _appliedAt;
+        set { _appliedAt = value; OnPropertyChanged(); }
+    }
+
+    public DeploymentState DeploymentState
+    {
+        get => _deploymentState;
+        set { _deploymentState = value; OnPropertyChanged(); NotifyEngineLabels(); }
+    }
+
+    [JsonIgnore]
+    public EngineSelection DesiredSelection => Backend == EngineBackend.LegacyStable
+        ? EngineSelection.Legacy
+        : EngineSelection.NextGen(PatchMode);
+
+    [JsonIgnore]
+    public EngineSelection? AppliedSelection => AppliedBackend switch
+    {
+        EngineBackend.LegacyStable => EngineSelection.Legacy,
+        EngineBackend.NextGen when AppliedPatchMode is PatchMode m => EngineSelection.NextGen(m),
+        _ => null
+    };
+
+    /// <summary>True when the folder is patched with something other than the desired selection.</summary>
+    [JsonIgnore]
+    public bool RequiresPatchTransition => IsPatched && AppliedSelection is EngineSelection applied && applied != DesiredSelection;
+
+    [JsonIgnore]
+    public string DesiredSelectionLabel => DesiredSelection.Label;
+
+    [JsonIgnore]
+    public string AppliedSelectionLabel => AppliedSelection?.Label ?? "Not applied";
+
+    private void NotifyEngineLabels()
+    {
+        OnPropertyChanged(nameof(DesiredSelection));
+        OnPropertyChanged(nameof(AppliedSelection));
+        OnPropertyChanged(nameof(RequiresPatchTransition));
+        OnPropertyChanged(nameof(DesiredSelectionLabel));
+        OnPropertyChanged(nameof(AppliedSelectionLabel));
     }
 
     public List<DetectedDllInfo> DetectedDlls { get; set; } = new();
@@ -324,6 +417,15 @@ public class ManagedGameEntry : INotifyPropertyChanged
 
 public class InstalledCoreInfo
 {
+    /// <summary>
+    /// Which backend produced these files. Patchers refuse an engine of the wrong backend, so
+    /// Legacy Stable and Next-Gen binaries can never be mixed in one deployment.
+    /// </summary>
+    public EngineBackend Backend { get; set; } = EngineBackend.NextGen;
+
+    /// <summary>SHA-256 prefix of the embedded payload these files were unpacked from.</summary>
+    public string Fingerprint { get; set; } = string.Empty;
+
     public string VersionTag { get; set; } = string.Empty;
     public string InstallDirectory { get; set; } = string.Empty;
     public DateTime InstalledAt { get; set; }

@@ -17,15 +17,30 @@ public class PatcherService
     private readonly RollbackJournalService _journal = new();
     private static readonly UTF8Encoding Utf8NoBom = new(false);
 
+    /// <summary>Kept for compatibility; new code goes through EngineDeploymentService.</summary>
     public async Task ApplySmartPatchAsync(
         ManagedGameEntry game,
         InstalledCoreInfo core,
         Action<string> log)
     {
-        await Task.Run(() =>
+        await Task.Run(() => ApplySmartPatchCore(game, core, log));
+    }
+
+    /// <summary>
+    /// Deploys the Next-Gen backend synchronously. Throws on any failure; the caller
+    /// (EngineDeploymentService) is responsible for rolling back a partial deployment.
+    /// </summary>
+    /// <param name="mode">The Next-Gen mode being deployed. Callers deploying an explicit selection (Update All
+    /// re-applies the APPLIED mode) pass it here; it must never be taken from the game's desired mode.</param>
+    public void ApplySmartPatchCore(ManagedGameEntry game, InstalledCoreInfo core, Action<string> log, PatchMode? mode = null)
+    {
+        PatchMode deployMode = mode ?? game.PatchMode;
         {
             if (string.IsNullOrWhiteSpace(game.GameDirectory) || !Directory.Exists(game.GameDirectory))
                 throw new DirectoryNotFoundException("Game directory does not exist.");
+
+            if (core.Backend != EngineBackend.NextGen)
+                throw new InvalidOperationException("Refusing to deploy: the engine handed to the Next-Gen patcher is not Next-Gen.");
 
             if (!core.IsValid)
                 throw new InvalidOperationException("Selected GBE Fork core is invalid or missing binaries.");
@@ -36,37 +51,51 @@ public class PatcherService
             bool hasColdFiles = File.Exists(Path.Combine(game.GameDirectory, "ColdClientLoader.ini"));
             bool hasDllBackups = game.DetectedDlls.Any(d => (File.Exists(d.FullPath + RollbackJournalService.BackupSuffix) || File.Exists(d.FullPath + RollbackJournalService.LegacyBackupSuffix)));
 
-            if (game.PatchMode == PatchMode.ColdClientLoader && hasDllBackups)
+            if (deployMode == PatchMode.ColdClientLoader && hasDllBackups)
             {
                 log("[SWITCH] Switching from DLL mode -> ColdClientLoader: cleanly restoring original steam_api DLLs first...");
-                _journal.RollbackAllChangesSync(game.GameDirectory, log);
+                var switchSummary = _journal.RollbackAllChangesSync(game.GameDirectory, log);
+                if (switchSummary.FailedEntries.Count > 0)
+                    throw new IOException($"Could not restore {switchSummary.FailedEntries.Count} file(s) before switching modes (are they in use?). Nothing new was deployed.");
             }
-            else if (game.PatchMode != PatchMode.ColdClientLoader && hasColdFiles)
+            else if (deployMode != PatchMode.ColdClientLoader && hasColdFiles)
             {
                 log("[SWITCH] Switching from ColdClientLoader -> DLL mode: cleaning up ColdClient files first...");
-                _journal.RollbackAllChangesSync(game.GameDirectory, log);
+                var switchSummary = _journal.RollbackAllChangesSync(game.GameDirectory, log);
+                if (switchSummary.FailedEntries.Count > 0)
+                    throw new IOException($"Could not restore {switchSummary.FailedEntries.Count} file(s) before switching modes (are they in use?). Nothing new was deployed.");
             }
 
             var manifest = _journal.LoadOrCreateManifest(game.GameDirectory);
 
-            if (game.PatchMode == PatchMode.ColdClientLoader)
+            if (deployMode == PatchMode.ColdClientLoader)
                 ApplyColdClientMode(game, core, manifest, log);
             else
-                ApplyDllReplacementMode(game, core, manifest, log);
+                ApplyDllReplacementMode(game, core, manifest, log, deployMode);
 
             _journal.SaveManifest(game.GameDirectory, manifest);
             game.IsPatched = true;
             game.CoreVersionUsed = core.VersionTag;
             game.LastModified = DateTime.Now;
-        });
+        }
     }
 
-    private void ApplyDllReplacementMode(ManagedGameEntry game, InstalledCoreInfo core, RollbackManifest manifest, Action<string> log)
+    private void WriteIniMerged(string gameDir, RollbackManifest manifest, string path, string generated, Action<string> log)
+    {
+        string? existing = null;
+        try { if (File.Exists(path)) existing = File.ReadAllText(path); } catch { }
+        string merged = IniMerge.Merge(existing, generated);
+        if (existing != null && string.Equals(existing, merged, StringComparison.Ordinal))
+            return; // nothing changed: avoid a needless write and journal entry
+        _journal.WriteAllTextTracked(gameDir, manifest, path, merged, Utf8NoBom, log);
+    }
+
+    private void ApplyDllReplacementMode(ManagedGameEntry game, InstalledCoreInfo core, RollbackManifest manifest, Action<string> log, PatchMode mode)
     {
         if (game.DetectedDlls.Count == 0)
             throw new InvalidOperationException("No steam_api.dll or steam_api64.dll found in this game folder. Switch to ColdClientLoader Zero-Touch mode instead.");
 
-        bool useExperimental = game.PatchMode == PatchMode.ExperimentalOverlay;
+        bool useExperimental = mode == PatchMode.ExperimentalOverlay;
         var uniqueSettingsDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var dll in game.DetectedDlls)
@@ -78,7 +107,7 @@ public class PatcherService
                 : (useExperimental ? core.ExperimentalDll32 : core.RegularDll32);
 
             if (string.IsNullOrEmpty(sourceDll) || !File.Exists(sourceDll))
-                throw new FileNotFoundException($"GBE core binary for {dll.Architecture} ({game.PatchModeLabel}) not found in {core.VersionTag}.");
+                throw new FileNotFoundException($"GBE core binary for {dll.Architecture} ({EngineCatalog.ModeLabel(mode)}) not found in {core.VersionTag}.");
 
             string backupFile = _journal.CopyFileTracked(game.GameDirectory, manifest, sourceDll, dll.FullPath, log);
             dll.HasBackup = File.Exists(dll.FullPath + RollbackJournalService.BackupSuffix);
@@ -328,10 +357,12 @@ public class PatcherService
             }
         }
 
-        _journal.WriteAllTextTracked(gameDir, manifest, Path.Combine(settingsDir, "configs.user.ini"), BuildConfigsUserIni(cfg), Utf8NoBom, log);
-        _journal.WriteAllTextTracked(gameDir, manifest, Path.Combine(settingsDir, "configs.main.ini"), BuildConfigsMainIni(cfg), Utf8NoBom, log);
-        _journal.WriteAllTextTracked(gameDir, manifest, Path.Combine(settingsDir, "configs.app.ini"), BuildConfigsAppIni(cfg), Utf8NoBom, log);
-        _journal.WriteAllTextTracked(gameDir, manifest, Path.Combine(settingsDir, "configs.overlay.ini"), BuildConfigsOverlayIni(cfg), Utf8NoBom, log);
+        // Merge rather than regenerate: keys RobinHood does not manage (newer gbe_fork options, user
+        // edits, comments, extra sections) are preserved verbatim.
+        WriteIniMerged(gameDir, manifest, Path.Combine(settingsDir, "configs.user.ini"), BuildConfigsUserIni(cfg), log);
+        WriteIniMerged(gameDir, manifest, Path.Combine(settingsDir, "configs.main.ini"), BuildConfigsMainIni(cfg), log);
+        WriteIniMerged(gameDir, manifest, Path.Combine(settingsDir, "configs.app.ini"), BuildConfigsAppIni(cfg), log);
+        WriteIniMerged(gameDir, manifest, Path.Combine(settingsDir, "configs.overlay.ini"), BuildConfigsOverlayIni(cfg), log);
 
         // branches.json
         string branchesPath = Path.Combine(settingsDir, "branches.json");

@@ -181,18 +181,61 @@ public partial class MainWindow : Window
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
     }
 
+    /// <summary>
+    /// Fixes #1 and #2 deploy Next-Gen binaries (Experimental steam_api, steamclient stubs, overlay
+    /// renderers). In a folder where Legacy Stable is deployed that would mix two engines, so refuse.
+    /// </summary>
+    private bool RefuseNextGenFixOnLegacy(string folder)
+    {
+        static string? Norm(string? p)
+        {
+            try { return string.IsNullOrWhiteSpace(p) ? null : Path.GetFullPath(p).TrimEnd('\\') + "\\"; }
+            catch { return null; }
+        }
+        string? target = Norm(folder);
+        // The folder itself or any subfolder of a library game (e.g. bin\x64 of a Legacy game).
+        var owner = target == null ? null : _library.FirstOrDefault(g =>
+            Norm(g.GameDirectory) is string root && target.StartsWith(root, StringComparison.OrdinalIgnoreCase));
+        if (owner?.IsPatched == true && owner.AppliedBackend == EngineBackend.LegacyStable)
+        {
+            AppendLog($"[FIX] Skipped: {owner.Name} uses Legacy Stable, and this fix deploys Next-Gen files.");
+            MessageBox.Show(L("FixNeedsNextGen"), "Legacy Stable", MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Runs a fix under the same gate as patching, Undo All and the settings sync: fixes write into
+    /// the game folder and its rollback journal, so they must never interleave with those operations.
+    /// </summary>
+    private async Task<T> RunFixExclusiveAsync<T>(Func<Task<T>> fix)
+    {
+        await _diskSyncGate.WaitAsync();
+        try { return await fix(); }
+        finally { _diskSyncGate.Release(); }
+    }
+
+    private void ReportFixFailure(string title, Exception ex)
+    {
+        AppendLog($"[ERROR] {title} failed: {ex.Message}");
+        SetFooter($"{title} failed.");
+        MessageBox.Show($"{title} failed:\n{ex.Message}", title, MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
     private async void FixOverlay126Btn_Click(object sender, RoutedEventArgs e)
     {
         string? folder = ResolveFixTargetFolder("Select Game Folder for Steam Overlay Error 126 Fix");
         if (string.IsNullOrEmpty(folder)) return;
+        if (RefuseNextGenFixOnLegacy(folder)) return;
 
         Fix1Btn.IsEnabled = false;
         try
         {
             var profile = (_currentGame?.Config ?? _prefs.DefaultProfile).Clone();
             var engine = await GetReadyEngineAsync();
-            var result = await _troubleshooter.FixOverlayError126Async(folder, engine, profile, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            var result = await RunFixExclusiveAsync(() => _troubleshooter.FixOverlayError126Async(folder, engine, profile, msg =>
+                Dispatcher.Invoke(() => AppendLog(msg))));
 
             if (_currentGame != null && _currentGame.GameDirectory.Equals(folder, StringComparison.OrdinalIgnoreCase))
             {
@@ -206,6 +249,10 @@ public partial class MainWindow : Window
             MessageBox.Show(result.Summary, "Steam Overlay Fix", MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
+        catch (Exception ex)
+        {
+            ReportFixFailure("Steam Overlay Fix", ex);
+        }
         finally
         {
             Fix1Btn.IsEnabled = true;
@@ -216,13 +263,14 @@ public partial class MainWindow : Window
     {
         string? folder = ResolveFixTargetFolder("Select Game Folder for RegQueryValueExW Fix");
         if (string.IsNullOrEmpty(folder)) return;
+        if (RefuseNextGenFixOnLegacy(folder)) return;
 
         Fix2Btn.IsEnabled = false;
         try
         {
             var engine = await GetReadyEngineAsync();
-            var result = await _troubleshooter.FixRegQueryValueExWAsync(folder, engine, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            var result = await RunFixExclusiveAsync(() => _troubleshooter.FixRegQueryValueExWAsync(folder, engine, msg =>
+                Dispatcher.Invoke(() => AppendLog(msg))));
 
             if (_currentGame != null && _currentGame.GameDirectory.Equals(folder, StringComparison.OrdinalIgnoreCase))
                 UpdateGameBadges(_currentGame);
@@ -231,6 +279,10 @@ public partial class MainWindow : Window
             SetFooter(result.Summary);
             MessageBox.Show(result.Summary, "RegQueryValueExW Fix", MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            ReportFixFailure("RegQueryValueExW Fix", ex);
         }
         finally
         {
@@ -247,8 +299,8 @@ public partial class MainWindow : Window
         try
         {
             var profile = (_currentGame?.Config ?? _prefs.DefaultProfile).Clone();
-            var result = await _troubleshooter.FixEpicOnlineServicesAsync(folder, profile, cleanOnlineFix: true, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            var result = await RunFixExclusiveAsync(() => _troubleshooter.FixEpicOnlineServicesAsync(folder, profile, cleanOnlineFix: true, msg =>
+                Dispatcher.Invoke(() => AppendLog(msg))));
 
             if (_currentGame != null && _currentGame.GameDirectory.Equals(folder, StringComparison.OrdinalIgnoreCase))
                 UpdateGameBadges(_currentGame);
@@ -257,6 +309,10 @@ public partial class MainWindow : Window
             SetFooter(result.Summary);
             MessageBox.Show(result.Summary, "OnlineFix Interface / EOS Fix", MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            ReportFixFailure("Epic / OnlineFix Fix", ex);
         }
         finally
         {
@@ -273,8 +329,8 @@ public partial class MainWindow : Window
         try
         {
             var profile = (_currentGame?.Config ?? _prefs.DefaultProfile).Clone();
-            var result = await _troubleshooter.FixEpicOnlineServicesAsync(folder, profile, cleanOnlineFix: false, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            var result = await RunFixExclusiveAsync(() => _troubleshooter.FixEpicOnlineServicesAsync(folder, profile, cleanOnlineFix: false, msg =>
+                Dispatcher.Invoke(() => AppendLog(msg))));
 
             if (_currentGame != null && _currentGame.GameDirectory.Equals(folder, StringComparison.OrdinalIgnoreCase))
                 UpdateGameBadges(_currentGame);
@@ -283,6 +339,10 @@ public partial class MainWindow : Window
             SetFooter(result.Summary);
             MessageBox.Show(result.Summary, "EOS_Connect Fix", MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            ReportFixFailure("EOS Connect Fix", ex);
         }
         finally
         {
@@ -298,8 +358,8 @@ public partial class MainWindow : Window
         Fix5Btn.IsEnabled = false;
         try
         {
-            var result = await _troubleshooter.FixUnsteamAndOnlineFixConflictsAsync(folder, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            var result = await RunFixExclusiveAsync(() => _troubleshooter.FixUnsteamAndOnlineFixConflictsAsync(folder, msg =>
+                Dispatcher.Invoke(() => AppendLog(msg))));
 
             if (_currentGame != null && _currentGame.GameDirectory.Equals(folder, StringComparison.OrdinalIgnoreCase))
                 UpdateGameBadges(_currentGame);
@@ -307,6 +367,10 @@ public partial class MainWindow : Window
             RefreshFixesViewState();
             SetFooter(result.Summary);
             MessageBox.Show(result.Summary, "Unsteam / OnlineFix Cleaner", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ReportFixFailure("Unsteam / OnlineFix Cleaner", ex);
         }
         finally
         {

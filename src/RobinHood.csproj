@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>RobinHood</AssemblyName>
     <RootNamespace>RobinHood</RootNamespace>
-    <Version>0.9.1</Version>
+    <Version>0.9.2</Version>
     <Authors>Yoqaizo</Authors>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <Product>Robin Hood</Product>
@@ -33,6 +33,12 @@
     <Resource Include="Assets\Backgrounds\bg_iron_crest.jpg" />
     <EmbeddedResource Include="Assets\EpicFix.dll.gz" LogicalName="RobinHood.Assets.EpicFix.dll.gz" />
     <EmbeddedResource Include="Assets\BuiltInEngine.zip" LogicalName="RobinHood.Assets.BuiltInEngine.zip" />
+    <EmbeddedResource Include="Assets\BuiltInEngine.manifest.json" LogicalName="RobinHood.Assets.BuiltInEngine.manifest.json" />
+    <!-- Legacy Stable (original Goldberg) ships in every build, exactly like Next-Gen. The payload is
+         produced from third_party\goldberg_emulator by tools\build-legacy-engine.ps1 (build.bat runs it
+         automatically when the payload is missing or stale). A missing payload is a build error. -->
+    <EmbeddedResource Include="Assets\LegacyEngine.zip" LogicalName="RobinHood.Assets.LegacyEngine.zip" />
+    <EmbeddedResource Include="Assets\LegacyEngine.manifest.json" LogicalName="RobinHood.Assets.LegacyEngine.manifest.json" />
   </ItemGroup>
 
 </Project>

@@ -32,6 +32,11 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (HandleEngineSelectKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && AppIdPromptOverlay.Visibility == Visibility.Visible)
         {
             ResolveAppIdPrompt(cancelled: true, appId: string.Empty);
@@ -145,29 +150,111 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _homeQuickPatchBusy;
+
     private async void HomeChooseFolderBtn_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFolderDialog { Title = "Choose Game Folder to Auto-Patch (Experimental + Overlay)" };
+        var dlg = new OpenFolderDialog { Title = "Choose Game Folder to Patch" };
         if (dlg.ShowDialog() != true) return;
-        await RunHomeQuickAutoPatchAsync(dlg.FolderName);
+        await RunHomeQuickPatchBatchAsync(new[] { dlg.FolderName });
     }
 
-    private async Task RunHomeQuickAutoPatchAsync(string targetPath)
+    /// <summary>
+    /// The one Home workflow, shared by the folder picker and drag-and-drop. Every item is validated,
+    /// then handled one at a time, each with its own engine choice. Invalid items are reported, not
+    /// silently dropped. A second run is refused while one is in progress.
+    /// </summary>
+    private async Task RunHomeQuickPatchBatchAsync(IReadOnlyList<string> paths)
     {
+        if (_homeQuickPatchBusy)
+        {
+            AppendLog("[HOME] A quick patch is already in progress; finish or cancel it first.");
+            return;
+        }
+
+        var (valid, invalid) = GamePathValidator.CheckMany(paths);
+        foreach (var bad in invalid)
+            AppendLog($"[HOME] Skipped '{bad.InputPath}': {bad.Error}");
+        if (valid.Count == 0)
+        {
+            if (invalid.Count > 0)
+                MessageBox.Show(string.Join("\n", invalid.Select(i => $"• {Path.GetFileName(i.InputPath.TrimEnd('\\'))}: {i.Error}")),
+                    "Not a game folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _homeQuickPatchBusy = true;
         HomeChooseFolderBtn.IsEnabled = false;
+        int patched = 0, skipped = 0, failed = 0;
+        try
+        {
+            for (int i = 0; i < valid.Count; i++)
+            {
+                string? note = valid.Count > 1 ? $"{i + 1} / {valid.Count}" : null;
+                switch (await RunHomeQuickAutoPatchAsync(valid[i], note))
+                {
+                    case true: patched++; break;
+                    case false: failed++; break;
+                    default: skipped++; break;
+                }
+            }
+            if (valid.Count > 1 || invalid.Count > 0)
+                AppendLog($"[HOME] Batch finished: {patched} patched, {skipped} cancelled, {failed} failed, {invalid.Count} invalid.");
+        }
+        finally
+        {
+            _homeQuickPatchBusy = false;
+            HomeChooseFolderBtn.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// Handles one game. Returns true when patched, false on failure, null when the user cancelled
+    /// (in which case neither the game folder nor the library was changed).
+    /// </summary>
+    private async Task<bool?> RunHomeQuickAutoPatchAsync(GamePathCheck target, string? progressNote)
+    {
         HomeQuickStatusPanel.Visibility = Visibility.Visible;
         try
         {
-            // Step 1: Scan game folder locally (checks steam_appid.txt & emulator INIs)
+            // Step 1: Scan game folder locally (checks steam_appid.txt & emulator INIs). Read-only.
             HomeQuickStatusText.Text = "Scanning game folder & checking local AppID...";
             SetFooter("Scanning game folder...");
-            AppendLog($"[HOME] Quick Auto-Patch started for: {targetPath}");
+            string targetPath = target.ExecutablePath ?? target.GameDirectory;
+            AppendLog($"[HOME] Quick patch started for: {targetPath}");
 
             var scanned = await Task.Run(() => _scannerService.ScanGameFolder(targetPath, _prefs.DefaultProfile));
+            if (scanned.DetectedDlls.Count == 0 && string.IsNullOrWhiteSpace(scanned.ExecutablePath))
+            {
+                AppendLog($"[HOME] {target.GameDirectory} has no steam_api DLL and no .exe; it does not look like a game.");
+                MessageBox.Show($"{target.GameDirectory}\n\nNo steam_api.dll / steam_api64.dll and no game .exe were found here, so nothing was changed.",
+                    "Not a game folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
             var existing = _library.FirstOrDefault(g =>
                 g.GameDirectory.Equals(scanned.GameDirectory, StringComparison.OrdinalIgnoreCase));
 
+            // Step 2: Ask which engine to use. Nothing has been written yet; cancelling here leaves
+            // the game folder AND the library exactly as they were.
+            HomeQuickStatusText.Text = "Waiting for engine selection...";
+            string displayName = existing?.Name ?? scanned.Name;
+            var selection = await ShowEngineSelectModalAsync(displayName, progressNote);
+            if (selection is not EngineSelection chosen)
+            {
+                AppendLog($"[HOME] Engine selection cancelled for {displayName}; nothing was changed.");
+                SetFooter("Quick patch cancelled.");
+                return null;
+            }
+
+            // Step 3: Confirmed. Merge into the library and record the chosen engine (desired state).
             ManagedGameEntry game;
+            // What a Cancel in the AppID prompt must restore (the engine modal is the only commit point
+            // for the selection; the AppID prompt can still back out of the whole quick patch).
+            bool insertedNew = existing == null;
+            var revertBackend = existing?.Backend;
+            var revertMode = existing?.PatchMode;
+            var revertConfig = existing?.Config.Clone();
             if (existing != null)
             {
                 existing.DetectedDlls = scanned.DetectedDlls;
@@ -184,12 +271,22 @@ public partial class MainWindow : Window
                 game = scanned;
             }
 
-            // Force Experimental + Overlay patch mode as requested
-            game.PatchMode = PatchMode.ExperimentalOverlay;
-            game.Config.EnableExperimentalOverlay = true;
+            ApplySelectionToGame(game, chosen);
             CopyProfileFields(_prefs.DefaultProfile, game.Config);
+            AppendLog($"[HOME] Engine for {game.Name}: {chosen.Label}");
 
-            // Step 2: Resolve AppID — local file first, then auto-fetch from Steam Store
+            // Fail early on a capability problem (e.g. ColdClient without an .exe) before any prompts.
+            string? problem = _deploymentService.Validate(game, chosen);
+            if (problem != null)
+            {
+                ApplyLibraryFilter();
+                _storageService.SaveLibrary(_library);
+                AppendLog($"[HOME] Cannot patch {game.Name}: {problem}");
+                MessageBox.Show(problem, "Quick Patch", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+
+            // Step 4: Resolve AppID — local file first, then auto-fetch from Steam Store
             string localAppId = StorageService.NormalizeSteamAppId(game.AppId);
             if (!string.IsNullOrEmpty(localAppId))
             {
@@ -236,17 +333,27 @@ public partial class MainWindow : Window
                 }
             }
 
-            // Step 3: If AppID is STILL not found -> show sleek animated graphical modal with Enter AppID / Skip!
+            // Step 5: If AppID is STILL not found -> show sleek animated graphical modal with Enter AppID / Skip!
             if (string.IsNullOrWhiteSpace(StorageService.NormalizeSteamAppId(game.AppId)))
             {
                 HomeQuickStatusText.Text = "Waiting for Steam AppID input or Skip...";
                 var (cancelled, manualAppId) = await ShowAppIdPromptModalAsync(game.Name);
                 if (cancelled)
                 {
+                    // Undo what this quick patch staged: the new entry, or the engine choice and the
+                    // profile copied onto an existing game. Nothing was written to the game folder.
+                    if (insertedNew)
+                        _library.Remove(game);
+                    else
+                    {
+                        game.Backend = revertBackend!.Value;
+                        game.PatchMode = revertMode!.Value;
+                        game.Config = revertConfig!;
+                    }
                     ApplyLibraryFilter();
                     _storageService.SaveLibrary(_library);
-                    SetFooter("Auto-patch cancelled.");
-                    return;
+                    SetFooter("Quick patch cancelled.");
+                    return null;
                 }
 
                 if (!string.IsNullOrWhiteSpace(manualAppId))
@@ -269,26 +376,26 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    AppendLog("[HOME] User skipped Steam AppID — proceeding with Experimental + Overlay patch.");
+                    // Skipping the AppID never chooses or changes the engine.
+                    AppendLog($"[HOME] User skipped Steam AppID — patching with {chosen.Label}.");
                 }
             }
 
-            // Step 4: Prepare the built-in GBE Fork engine
-            HomeQuickStatusText.Text = "Preparing the built-in GBE Fork engine...";
-            var engine = await GetReadyEngineAsync();
-
-            // Step 5: Automatically apply Experimental + Overlay patch
-            HomeQuickStatusText.Text = $"Patching '{game.Name}' with Experimental + Overlay...";
+            // Step 6: Prepare the selected engine and patch, all-or-nothing.
+            HomeQuickStatusText.Text = $"Patching '{game.Name}' with {chosen.Label}...";
             SetFooter($"Patching {game.Name}...");
-
-            await _patcherService.ApplySmartPatchAsync(game, engine, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            bool ok = await DeployGameAsync(game, "Quick Patch Error");
 
             ApplyLibraryFilter();
             _storageService.SaveLibrary(_library);
             UpdateHomeTelemetryCards();
+            if (!ok)
+            {
+                SetFooter("Quick patch failed.");
+                return false;
+            }
 
-            // Step 6: Ensure cover is cached & ready, then open LIBRARY and show the patched game!
+            // Step 7: Ensure cover is cached & ready, then open LIBRARY and show the patched game!
             if (string.IsNullOrWhiteSpace(game.CoverImageUrl) && !string.IsNullOrWhiteSpace(game.AppId))
                 game.CoverImageUrl = $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{game.AppId}/header.jpg";
             await _coverCache.HydrateGameCoverAsync(game);
@@ -297,17 +404,18 @@ public partial class MainWindow : Window
             SwitchFullPage("Library", recordHistory: true);
             SelectGame(game, animate: true);
             SetFooter($"Patched & opened in Library: {game.Name}");
+            return true;
         }
         catch (Exception ex)
         {
-            AppendLog($"[ERROR] Quick Auto-Patch failed: {ex.Message}");
-            MessageBox.Show($"Auto-patch failed:\n{ex.Message}", "Quick Auto-Patch Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            SetFooter("Auto-patch failed.");
+            AppendLog($"[ERROR] Quick patch failed: {ex.Message}");
+            MessageBox.Show($"Quick patch failed:\n{ex.Message}", "Quick Patch Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetFooter("Quick patch failed.");
+            return false;
         }
         finally
         {
             HomeQuickStatusPanel.Visibility = Visibility.Collapsed;
-            HomeChooseFolderBtn.IsEnabled = true;
         }
     }
 

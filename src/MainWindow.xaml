@@ -514,7 +514,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="108" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="195" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -526,18 +526,28 @@
 
                                     <Button x:Name="AutoIdentifyBtn" Grid.Column="1" Content="🔍 Fetch" Style="{StaticResource SteamGhostButton}" Height="26" VerticalAlignment="Bottom" Margin="0,0,10,0" Click="AutoIdentifyBtn_Click" ToolTip="Auto-detect Steam AppID, cover art, DLC list and supported languages from Steam Store" />
 
-                                    <StackPanel Grid.Column="2" Margin="0,0,10,0">
-                                        <TextBlock x:Name="LblPatchMode" Text="Patch Mode" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" />
-                                        <ComboBox x:Name="PatchModeCombo" Style="{StaticResource SteamComboBox}" Height="26" SelectionChanged="PatchModeCombo_SelectionChanged" ToolTip="Choose Experimental for Shift+Tab overlay, Regular Stable without overlay, or ColdClientLoader for zero DLL overwrite">
-                                            <ComboBoxItem Content="Experimental + Overlay" Tag="0" />
-                                            <ComboBoxItem Content="Regular Stable" Tag="1" />
-                                            <ComboBoxItem Content="ColdClientLoader" Tag="2" />
-                                        </ComboBox>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,10,0">
+                                        <StackPanel Width="122" Margin="0,0,6,0">
+                                            <TextBlock x:Name="LblEngineBackend" Text="Engine Backend" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" />
+                                            <ComboBox x:Name="EngineBackendCombo" Style="{StaticResource SteamComboBox}" Height="26" SelectionChanged="EngineBackendCombo_SelectionChanged" ToolTip="Engine for this game. Changing it never patches by itself; press PATCH to apply">
+                                                <ComboBoxItem x:Name="EngineBackendItemLegacy" Content="Legacy Stable" Tag="1" />
+                                                <ComboBoxItem x:Name="EngineBackendItemNextGen" Content="Next-Gen" Tag="0" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Width="160">
+                                            <TextBlock x:Name="LblPatchMode" Text="Next-Gen Mode" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" />
+                                            <ComboBox x:Name="PatchModeCombo" Style="{StaticResource SteamComboBox}" Height="26" SelectionChanged="PatchModeCombo_SelectionChanged" ToolTip="Next-Gen mode: Experimental for the Shift+Tab overlay, Regular Stable without it, or ColdClientLoader to leave game DLLs untouched">
+                                                <ComboBoxItem Content="Experimental Overlay" Tag="0" />
+                                                <ComboBoxItem Content="Regular Stable" Tag="1" />
+                                                <ComboBoxItem Content="ColdClientLoader" Tag="2" />
+                                            </ComboBox>
+                                        </StackPanel>
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="3" VerticalAlignment="Bottom" Margin="0,0,8,0">
                                         <TextBlock x:Name="DetectedDllsSummaryText" Text="DLLs: 0" FontSize="10.5" Foreground="{DynamicResource AccentSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock x:Name="DetectedExeText" Text="EXE: None" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                        <TextBlock x:Name="EngineStatusText" Text="Engine: not applied" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="Selected engine, what is actually deployed in the folder, and whether a PATCH is needed to switch" />
                                     </StackPanel>
 
                                     <Button x:Name="PickExeBtn" Grid.Column="4" Content="🎯 EXE" Style="{StaticResource SteamGhostButton}" Height="26" VerticalAlignment="Bottom" Click="PickExeBtn_Click" ToolTip="Manually choose the main game .exe used by Play and ColdClientLoader" />
@@ -2063,10 +2073,152 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Button x:Name="AppIdModalSkipBtn" Grid.Column="0" Content="Skip" Style="{StaticResource SteamGhostButton}" Height="32" MinWidth="88" Click="AppIdPromptSkipBtn_Click" ToolTip="Continue patching without setting a Steam AppID" />
-                                    <Button x:Name="AppIdModalConfirmBtn" Grid.Column="2" Content="✓ Continue &amp; Patch" Style="{StaticResource SteamPlayButton}" Height="32" MinWidth="150" FontSize="12.5" Click="AppIdPromptConfirmBtn_Click" ToolTip="Save this AppID, apply Experimental + Overlay patch and open the game in Library" />
+                                    <Button x:Name="AppIdModalConfirmBtn" Grid.Column="2" Content="✓ Continue &amp; Patch" Style="{StaticResource SteamPlayButton}" Height="32" MinWidth="150" FontSize="12.5" Click="AppIdPromptConfirmBtn_Click" ToolTip="Save this AppID, patch with the engine you chose and open the game in Library" />
                                 </Grid>
                             </Border>
                         </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- ==================== ENGINE SELECTION MODAL: LEGACY STABLE | NEXT-GEN ==================== -->
+                <Grid x:Name="EngineSelectOverlay" Visibility="Collapsed" Panel.ZIndex="99">
+                    <Border Background="#BD090C12" MouseLeftButtonDown="EngineSelectCancel_MouseDown" />
+
+                    <Border
+                            Width="600"
+                            MaxWidth="640"
+                            Margin="16"
+                            Background="#222730"
+                            BorderBrush="{DynamicResource BorderAccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            RenderTransformOrigin="0.5,0.5"
+                            ClipToBounds="True">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="EngineSelectScale" ScaleX="1" ScaleY="1" />
+                        </Border.RenderTransform>
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="32" ShadowDepth="8" Opacity="0.72" />
+                        </Border.Effect>
+
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header -->
+                            <Grid Grid.Row="0" Background="#171D25" Height="42">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <TextBlock Text="⚙" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="EngineModalTitleText" Text="Choose Emulator Engine" FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="✕" Style="{StaticResource SteamTitleBtn}" Margin="0,0,6,0" Click="EngineSelectCancelBtn_Click" ToolTip="Cancel. Nothing is patched" />
+                            </Grid>
+
+                            <Border Grid.Row="1" Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+                            <!-- Body -->
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="380">
+                                <StackPanel Margin="20,16,20,14">
+                                    <Border Background="#171C24" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,10">
+                                        <TextBlock x:Name="EngineSelectGameNameText" Text="Game Name" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                    <TextBlock x:Name="EngineModalSubText"
+                                               Text="Pick the engine this game should use. Nothing is changed until you confirm."
+                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                    <UniformGrid Columns="2">
+                                        <!-- LEFT: LEGACY STABLE -->
+                                        <Button x:Name="EngineCardLegacy" Style="{StaticResource SteamWallpaperCardButton}" BorderBrush="{DynamicResource BorderSubtleBrush}" Margin="0,0,6,0" Click="EngineCardLegacy_Click" Tag="legacy" ToolTip="Original Goldberg Emulator: the classic, proven build">
+                                            <Border Padding="14,12">
+                                                <Grid>
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="EngineLegacyTitleText" Text="LEGACY STABLE" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                        <TextBlock x:Name="EngineLegacyDescText" Text="Original Goldberg Emulator" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <Border x:Name="EngineLegacyCheck" Background="#213D1C" BorderBrush="#59BF40" BorderThickness="1" CornerRadius="9" Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                                                        <TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="#59BF40" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+
+                                        <!-- RIGHT: NEXT-GEN -->
+                                        <Button x:Name="EngineCardNextGen" Style="{StaticResource SteamWallpaperCardButton}" BorderBrush="{DynamicResource BorderSubtleBrush}" Margin="6,0,0,0" Click="EngineCardNextGen_Click" Tag="nextgen" ToolTip="Detanup01 GBE Fork: modern build with three modes">
+                                            <Border Padding="14,12">
+                                                <Grid>
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="EngineNextGenTitleText" Text="NEXT-GEN" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                        <TextBlock x:Name="EngineNextGenDescText" Text="Detanup01 GBE Fork" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <Border x:Name="EngineNextGenCheck" Background="#1E4161" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="9" Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                                                        <TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+                                    </UniformGrid>
+
+                                    <!-- NEXT-GEN MODES: shown only after NEXT-GEN is selected -->
+                                    <Border x:Name="EngineModesPanel" Visibility="Collapsed" Background="#1B2028" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10" Margin="0,10,0,0">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="EngineModesPanelTransform" Y="0" />
+                                        </Border.RenderTransform>
+                                        <StackPanel>
+                                            <TextBlock x:Name="EngineModesHeaderText" Text="NEXT-GEN MODE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <RadioButton x:Name="EngineModeRegular" Grid.Column="0" GroupName="EngineNextGenMode" Style="{StaticResource SteamFilterPill}" Content="Regular Stable" Tag="1" Checked="EngineMode_Checked" ToolTip="Steam API replacement without the overlay" />
+                                                <TextBlock x:Name="EngineModeRegularDesc" Grid.Column="1" Text="Steady DLL replacement without the overlay" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <RadioButton x:Name="EngineModeExperimental" Grid.Column="0" GroupName="EngineNextGenMode" Style="{StaticResource SteamFilterPill}" Content="Experimental Overlay" Tag="0" Checked="EngineMode_Checked" ToolTip="Steam API replacement with the Shift+Tab overlay" />
+                                                <TextBlock x:Name="EngineModeExperimentalDesc" Grid.Column="1" Text="Adds the Shift+Tab overlay, invites and achievement popups" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0" />
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <RadioButton x:Name="EngineModeColdClient" Grid.Column="0" GroupName="EngineNextGenMode" Style="{StaticResource SteamFilterPill}" Content="ColdClientLoader" Tag="2" Checked="EngineMode_Checked" ToolTip="Loader that leaves the game's own DLLs untouched" />
+                                                <TextBlock x:Name="EngineModeColdDesc" Grid.Column="1" Text="Starts the game through a loader and leaves its DLLs untouched" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock x:Name="EngineSelectErrorText" Text="" FontSize="11" Foreground="{DynamicResource DangerBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Footer -->
+                            <Border Grid.Row="3" Background="#171D25" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="EngineModalCancelBtn" Grid.Column="0" Content="Cancel" Style="{StaticResource SteamGhostButton}" Height="32" MinWidth="88" Click="EngineSelectCancelBtn_Click" ToolTip="Close without patching anything" />
+                                    <Button x:Name="EngineModalConfirmBtn" Grid.Column="2" Content="✓ Confirm &amp; Patch" Style="{StaticResource SteamPlayButton}" Height="32" MinWidth="150" FontSize="12.5" IsEnabled="False" Click="EngineSelectConfirmBtn_Click" ToolTip="Patch the game with the selected engine" />
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </Border>
                 </Grid>
             </Grid>

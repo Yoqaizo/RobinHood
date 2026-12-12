@@ -10,3 +10,9 @@ dist/
 *.pdb
 *.tmp
 *.log
+
+# Isolated build folders (Legacy engine builds, validation publishes)
+artifacts/
+
+# Test fixtures that must stay in the repository (real x86/x64 test "game" for the integration tests)
+!tests/RobinHood.Tests/Integration/TestGame/bin/

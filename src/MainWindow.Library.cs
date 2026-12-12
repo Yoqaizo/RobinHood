@@ -104,15 +104,21 @@ public partial class MainWindow : Window
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped || dropped.Length == 0)
             return;
 
-        string first = dropped[0];
-
+        // Every dropped item is handled; none is silently ignored.
         if (_activePage == "Home")
         {
-            await RunHomeQuickAutoPatchAsync(first);
+            await RunHomeQuickPatchBatchAsync(dropped);
             return;
         }
+
+        // On other pages a drop only adds games to the Library (no patching).
+        var (valid, invalid) = GamePathValidator.CheckMany(dropped);
+        foreach (var bad in invalid)
+            AppendLog($"[LIBRARY] Skipped '{bad.InputPath}': {bad.Error}");
+        if (valid.Count == 0) return;
         SwitchFullPage("Library", recordHistory: true);
-        await LoadAndAnalyzeGameAsync(first);
+        foreach (var item in valid)
+            await LoadAndAnalyzeGameAsync(item.ExecutablePath ?? item.GameDirectory);
     }
 
     private async void BrowseGameFolder_Click(object sender, RoutedEventArgs e)
@@ -155,7 +161,14 @@ public partial class MainWindow : Window
         else if (_currentGame.PatchMode == PatchMode.RegularStable)
             _currentGame.Config.EnableExperimentalOverlay = false;
 
+        // Keep the Advanced overlay checkbox in step. Before, it kept its old value and the next
+        // PATCH (which reads the checkbox back) silently undid this coupling.
+        _uiSyncDepth++;
+        try { CfgEnableOverlay.IsChecked = _currentGame.Config.EnableExperimentalOverlay; }
+        finally { _uiSyncDepth = Math.Max(0, _uiSyncDepth - 1); }
+
         _storageService.SaveLibrary(_library);
+        RefreshEngineStatus(_currentGame);
     }
 
     private async Task LoadAndAnalyzeGameAsync(string path)
@@ -178,7 +191,9 @@ public partial class MainWindow : Window
                     existing.ExecutablePath = scanned.ExecutablePath;
                 if (string.IsNullOrWhiteSpace(existing.AppId))
                     existing.AppId = scanned.AppId;
-                if (scanned.IsPatched)
+                // Settings read back from disk are Next-Gen INI files. A Legacy Stable folder has none,
+                // so importing would replace the saved profile with defaults: keep the saved one.
+                if (scanned.IsPatched && existing.AppliedBackend != EngineBackend.LegacyStable && scanned.AppliedBackend != EngineBackend.LegacyStable)
                     existing.Config = scanned.Config;
                 scanned = existing;
             }
@@ -207,6 +222,19 @@ public partial class MainWindow : Window
 
     private void SelectGame(ManagedGameEntry game, bool animate)
     {
+        // Debounced per-game edits (AppID, launch options) belong to the game being left: commit them
+        // before the selection changes, or they would be applied to the new game. The commit refreshes
+        // the library list, so it runs under the UI-sync guard to avoid re-entering SelectGame.
+        if (_currentGame != null && !ReferenceEquals(_currentGame, game) && (_appIdSaveTimer.IsEnabled || _launchOptSaveTimer.IsEnabled))
+        {
+            _uiSyncDepth++;
+            try
+            {
+                if (_appIdSaveTimer.IsEnabled) { _appIdSaveTimer.Stop(); CommitAppIdAutoSave(); }
+                if (_launchOptSaveTimer.IsEnabled) { _launchOptSaveTimer.Stop(); CommitLaunchOptionsAutoSave(); }
+            }
+            finally { _uiSyncDepth = Math.Max(0, _uiSyncDepth - 1); }
+        }
         _currentGame = game;
         _uiSyncDepth++;
         try
@@ -219,6 +247,7 @@ public partial class MainWindow : Window
             SelectedGamePathText.Text = game.GameDirectory;
             AppIdTextBox.Text = game.AppId;
             PatchModeCombo.SelectedIndex = (int)game.PatchMode;
+            SyncEngineSelectorsToGame(game);
             GameLaunchArgsBox.Text = game.LaunchArguments ?? string.Empty;
             GameRunAsAdminCheck.IsChecked = game.RunAsAdmin;
 
@@ -363,7 +392,10 @@ public partial class MainWindow : Window
 
     private async Task AutoIdentifyCurrentGameAsync()
     {
-        if (_currentGame == null) return;
+        // Capture the game: the selection can change during the network awaits below, and the
+        // metadata must land on the game it was looked up for.
+        var game = _currentGame;
+        if (game == null) return;
 
         AutoIdentifyBtn.IsEnabled = false;
         try
@@ -381,29 +413,29 @@ public partial class MainWindow : Window
 
             if (meta == null)
             {
-                string query = !string.IsNullOrWhiteSpace(_currentGame.Name)
-                    ? _currentGame.Name
-                    : Path.GetFileNameWithoutExtension(_currentGame.ExecutablePath);
+                string query = !string.IsNullOrWhiteSpace(game.Name)
+                    ? game.Name
+                    : Path.GetFileNameWithoutExtension(game.ExecutablePath);
                 AppendLog($"[STEAM] Searching Steam Store for '{SteamMetadataService.CleanGameQueryName(query)}'...");
                 meta = await _steamService.SearchByNameAsync(query);
             }
 
             if (meta != null)
             {
-                _currentGame.AppId = meta.AppId;
-                _currentGame.Name = meta.Name;
-                _currentGame.CoverImageUrl = meta.HeaderImageUrl;
-                _currentGame.Config.SupportedLanguages = meta.SupportedLanguages;
+                game.AppId = meta.AppId;
+                game.Name = meta.Name;
+                game.CoverImageUrl = meta.HeaderImageUrl;
+                game.Config.SupportedLanguages = meta.SupportedLanguages;
 
-                if (meta.Dlcs.Count > 0 && _currentGame.Config.Dlcs.Count == 0)
+                if (meta.Dlcs.Count > 0 && game.Config.Dlcs.Count == 0)
                 {
-                    _currentGame.Config.Dlcs = meta.Dlcs;
+                    game.Config.Dlcs = meta.Dlcs;
                     if (meta.Dlcs.Count <= 15)
-                        await _steamService.ResolveRealDlcNamesAsync(_currentGame.Config.Dlcs, msg => Dispatcher.Invoke(() => AppendLog(msg)));
+                        await _steamService.ResolveRealDlcNamesAsync(game.Config.Dlcs, msg => Dispatcher.Invoke(() => AppendLog(msg)));
                 }
 
-                await _coverCache.HydrateGameCoverAsync(_currentGame, forceRefresh: false);
-                SelectGame(_currentGame, animate: false);
+                await _coverCache.HydrateGameCoverAsync(game, forceRefresh: false);
+                if (_currentGame == game) SelectGame(game, animate: false);
                 ApplyLibraryFilter();
                 _storageService.SaveLibrary(_library);
                 AppendLog($"[STEAM] Matched '{meta.Name}' (AppID: {meta.AppId}, DLCs: {meta.Dlcs.Count}).");
@@ -445,7 +477,8 @@ public partial class MainWindow : Window
 
     private async void FetchAchievementsBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentGame == null || string.IsNullOrWhiteSpace(_currentGame.AppId))
+        var game = _currentGame;   // the selection can change while the download runs
+        if (game == null || string.IsNullOrWhiteSpace(game.AppId))
         {
             MessageBox.Show("Select a game with a valid Steam AppID in LIBRARY first.", "Achievements", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -454,29 +487,42 @@ public partial class MainWindow : Window
         FetchAchievementsBtn.IsEnabled = false;
         try
         {
-            SetFooter($"Fetching achievements for {_currentGame.AppId}...");
-            string settingsDir = GameScannerService.FindExistingSettingsDir(_currentGame.GameDirectory, _currentGame.DetectedDlls)
-                                 ?? (_currentGame.DetectedDlls.Count > 0 && _currentGame.PatchMode != PatchMode.ColdClientLoader
-                                     ? Path.Combine(_currentGame.DetectedDlls[0].Directory, "steam_settings")
-                                     : Path.Combine(_currentGame.GameDirectory, "steam_settings"));
+            SetFooter($"Fetching achievements for {game.AppId}...");
+            string settingsDir = GameScannerService.FindExistingSettingsDir(game.GameDirectory, game.DetectedDlls)
+                                 ?? (game.DetectedDlls.Count > 0 && game.PatchMode != PatchMode.ColdClientLoader
+                                     ? Path.Combine(game.DetectedDlls[0].Directory, "steam_settings")
+                                     : Path.Combine(game.GameDirectory, "steam_settings"));
 
-            var (achCount, statsCount, items) = await _steamService.GenerateAchievementsAndStatsFilesAsync(
-                _currentGame.GameDirectory,
+            // Writes into the game folder and its rollback journal: same gate as patching and Undo All.
+            await _diskSyncGate.WaitAsync();
+            (int AchievementsCount, int StatsCount, List<AchievementPreviewItem> Items) generated;
+            try
+            {
+                generated = await _steamService.GenerateAchievementsAndStatsFilesAsync(
+                game.GameDirectory,
                 settingsDir,
-                _currentGame.AppId,
+                game.AppId,
                 _prefs.SteamWebApiKey,
                 _journalService,
                 msg => Dispatcher.Invoke(() => AppendLog(msg)));
-
-            var (_, _, unlockedSet) = _storageService.ReadAchievementProgress(_currentGame);
-            _currentAchievements.Clear();
-            foreach (var it in items)
-            {
-                it.Unlocked = unlockedSet.Contains(it.ApiName);
-                _currentAchievements.Add(it);
             }
+            finally
+            {
+                _diskSyncGate.Release();
+            }
+            var (achCount, statsCount, items) = generated;
 
-            UpdateGameBadges(_currentGame);
+            var (_, _, unlockedSet) = _storageService.ReadAchievementProgress(game);
+            if (_currentGame == game)
+            {
+                _currentAchievements.Clear();
+                foreach (var it in items)
+                {
+                    it.Unlocked = unlockedSet.Contains(it.ApiName);
+                    _currentAchievements.Add(it);
+                }
+                UpdateGameBadges(game);
+            }
             SetFooter($"Generated achievements.json — {achCount} items, {statsCount} stats.");
         }
         catch (Exception ex)
@@ -598,6 +644,7 @@ public partial class MainWindow : Window
     private async void SmartPatchBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_currentGame == null) return;
+        FlushPendingAutoSaves(showBadges: false);
 
         CopyProfileFields(_prefs.DefaultProfile, _currentGame.Config);
         SyncLanFromUi(_currentGame.Config);
@@ -626,29 +673,25 @@ public partial class MainWindow : Window
             if (res != MessageBoxResult.Yes) return;
         }
 
+        // Capture the game: _currentGame can change while the deployment is awaited.
+        var game = _currentGame;
         SmartPatchBtn.IsEnabled = false;
         try
         {
-            SetFooter($"Patching {_currentGame.Name}...");
-            AppendLog("--------------------------------------------------");
-            var engine = await GetReadyEngineAsync();
-            AppendLog($"[ENGINE] Starting Smart Auto-Patch for '{_currentGame.Name}' with the built-in engine {engine.VersionTag}...");
+            SetFooter($"Patching {game.Name}...");
+            AppendLog($"[ENGINE] Smart Patch for '{game.Name}' with {game.DesiredSelectionLabel}...");
 
-            await _patcherService.ApplySmartPatchAsync(_currentGame, engine, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            // EngineDeploymentService picks the backend, switches safely, and rolls back on failure.
+            bool ok = await DeployGameAsync(game, "Patch Error");
 
-            LoadLanToUi(_currentGame.Config);
-            LoadAdvancedToUi(_currentGame.Config);
-            UpdateGameBadges(_currentGame);
+            if (ReferenceEquals(game, _currentGame))
+            {
+                LoadLanToUi(game.Config);
+                LoadAdvancedToUi(game.Config);
+                UpdateGameBadges(game);
+            }
             ApplyLibraryFilter();
-            _storageService.SaveLibrary(_library);
-            SetFooter($"Patched: {_currentGame.Name}");
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"[ERROR] Patch failed: {ex.Message}");
-            MessageBox.Show($"Patch failed:\n{ex.Message}", "Patch Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            SetFooter("Patch failed.");
+            SetFooter(ok ? $"Patched: {game.Name}" : "Patch failed.");
         }
         finally
         {
@@ -681,13 +724,31 @@ public partial class MainWindow : Window
         try
         {
             SetFooter($"Rolling back {game.Name}...");
-            var summary = await _patcherService.RollbackAllChangesAsync(game, msg =>
-                Dispatcher.Invoke(() => AppendLog(msg)));
+            RollbackSummary summary;
+            // Same gate as patching and background settings sync: Undo All must never interleave with a
+            // deployment or a queued sync on the same folder (that could rewrite files or the journal).
+            await _diskSyncGate.WaitAsync();
+            try
+            {
+                summary = await _patcherService.RollbackAllChangesAsync(game, msg =>
+                    Dispatcher.Invoke(() => AppendLog(msg)));
 
-            var refreshed = await Task.Run(() => _scannerService.ScanGameFolder(game.GameDirectory, _prefs.DefaultProfile));
-            game.DetectedDlls = refreshed.DetectedDlls;
-            game.IsPatched = refreshed.IsPatched;
-            game.Config = refreshed.Config;
+                var refreshed = await Task.Run(() => _scannerService.ScanGameFolder(game.GameDirectory, _prefs.DefaultProfile));
+                game.DetectedDlls = refreshed.DetectedDlls;
+                game.IsPatched = refreshed.IsPatched;
+                // Keep the game's saved configuration (DLCs, profile, LAN, advanced settings). Undo All
+                // restores the game's files; it must not erase the user's settings, so a later PATCH
+                // brings everything back. (Before 0.9.2 this was replaced by defaults.)
+                if (summary.FailedEntries.Count == 0)
+                    EngineDeploymentService.MarkNotApplied(game);
+            }
+            finally
+            {
+                _diskSyncGate.Release();
+            }
+            if (summary.FailedEntries.Count > 0)
+                MessageBox.Show($"{summary.FailedEntries.Count} file(s) could not be restored because they are in use. Close the game and run Undo All again.",
+                    "Undo All", MessageBoxButton.OK, MessageBoxImage.Warning);
 
             if (_currentGame == game)
                 SelectGame(game, animate: false);
@@ -720,22 +781,8 @@ public partial class MainWindow : Window
         if (_currentGame == null) return;
         try
         {
-            string targetToRun = _currentGame.ExecutablePath;
-
-            if (_currentGame.PatchMode == PatchMode.ColdClientLoader && Directory.Exists(_currentGame.GameDirectory))
-            {
-                string steamExe = Path.Combine(_currentGame.GameDirectory, "steam.exe");
-                if (_currentGame.Config.ColdPersistenceMode == 2 && GameScannerService.LooksLikeColdClientBinary(steamExe))
-                {
-                    targetToRun = steamExe;
-                }
-                else
-                {
-                    string? coldLoader = Directory.GetFiles(_currentGame.GameDirectory, "steamclient_loader*.exe").FirstOrDefault();
-                    if (!string.IsNullOrEmpty(coldLoader))
-                        targetToRun = coldLoader;
-                }
-            }
+            // Launch according to what is DEPLOYED, not what is selected (see LaunchPlanner).
+            string targetToRun = LaunchPlanner.ResolveLaunchTarget(_currentGame);
 
             if (string.IsNullOrWhiteSpace(targetToRun) || !File.Exists(targetToRun))
             {
@@ -925,8 +972,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _libraryScanBusy;
+
     private async void ScanLibraryFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (_libraryScanBusy) return;   // one scan at a time (each one enriches games over the network)
+
         var dlg = new OpenFolderDialog
         {
             Title = @"Select Your Games Root Folder (e.g. D:\Games or steamapps\common)"
@@ -934,49 +985,63 @@ public partial class MainWindow : Window
 
         if (dlg.ShowDialog() != true) return;
 
-        SetFooter($"Scanning {dlg.FolderName}...");
-        AppendLog($"[SCAN] Scanning library directory: {dlg.FolderName}");
-
-        var found = await Task.Run(() => _scannerService.ScanLibraryRoot(dlg.FolderName, _prefs.DefaultProfile));
-        int added = 0;
-
-        foreach (var game in found)
+        _libraryScanBusy = true;
+        try
         {
-            if (!_library.Any(existing => existing.GameDirectory.Equals(game.GameDirectory, StringComparison.OrdinalIgnoreCase)))
+            SetFooter($"Scanning {dlg.FolderName}...");
+            AppendLog($"[SCAN] Scanning library directory: {dlg.FolderName}");
+
+            var found = await Task.Run(() => _scannerService.ScanLibraryRoot(dlg.FolderName, _prefs.DefaultProfile));
+            var addedGames = new List<ManagedGameEntry>();
+
+            foreach (var game in found)
             {
-                _library.Add(game);
-                added++;
+                if (!_library.Any(existing => existing.GameDirectory.Equals(game.GameDirectory, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _library.Add(game);
+                    addedGames.Add(game);
+                }
             }
-        }
 
-        ApplyLibraryFilter();
-        _storageService.SaveLibrary(_library);
-        AppendLog($"[SCAN] Found {found.Count} Steam games ({added} newly added).");
-        SetFooter($"Scan complete: {found.Count} games.");
+            ApplyLibraryFilter();
+            _storageService.SaveLibrary(_library);
+            AppendLog($"[SCAN] Found {found.Count} Steam games ({addedGames.Count} newly added).");
+            SetFooter($"Scan complete: {found.Count} games.");
 
-        // First immediately hydrate covers for every game that already has an AppID locally (parallel multi-CDN)
-        await _coverCache.HydrateLibraryCoversAsync(found);
+            // Covers and metadata only for games that were actually added (the others are already in
+            // the library with their own data; enriching the scanned copies was wasted network work).
+            await _coverCache.HydrateLibraryCoversAsync(addedGames);
 
-        // Then enrich metadata & covers for ALL scanned games without the old 12-game cap
-        using (var gate = new SemaphoreSlim(4, 4))
-        {
-            var enrichTasks = found.Select(async game =>
+            using (var gate = new SemaphoreSlim(4, 4))
             {
-                await gate.WaitAsync();
-                try
+                var enrichTasks = addedGames.Select(async game =>
                 {
-                    await EnrichMetadataSilentlyAsync(game);
-                }
-                finally
-                {
-                    gate.Release();
-                }
-            });
-            await Task.WhenAll(enrichTasks);
-        }
+                    await gate.WaitAsync();
+                    try
+                    {
+                        await EnrichMetadataSilentlyAsync(game);
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                });
+                await Task.WhenAll(enrichTasks);
+            }
 
-        ApplyLibraryFilter();
-        _storageService.SaveLibrary(_library);
+            ApplyLibraryFilter();
+            _storageService.SaveLibrary(_library);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Library scan failed: {ex.Message}");
+            SetFooter("Library scan failed.");
+            MessageBox.Show($"Library scan failed:\n{ex.Message}", "Scan Library", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _libraryScanBusy = false;
+        }
     }
 
     private async void UpdateAllPatchedGames_Click(object sender, RoutedEventArgs e)
@@ -1001,21 +1066,19 @@ public partial class MainWindow : Window
         int failed = 0;
         try
         {
-            var engine = await GetReadyEngineAsync();
-
             foreach (var g in patchedGames)
             {
-                try
+                SetFooter($"Updating {ok + failed + 1} of {patchedGames.Count}: {g.Name}...");
+                // Refresh the engine that is already deployed in each game; never switch backends here.
+                // Without a record of what is deployed there is nothing safe to refresh: skip it.
+                if (g.AppliedSelection is not EngineSelection applied)
                 {
-                    SetFooter($"Updating {ok + failed + 1} of {patchedGames.Count}: {g.Name}...");
-                    await _patcherService.ApplySmartPatchAsync(g, engine, msg => Dispatcher.Invoke(() => AppendLog(msg)));
-                    ok++;
-                }
-                catch (Exception ex)
-                {
+                    AppendLog($"[UPDATE] Skipped {g.Name}: the deployed engine is unknown. Patch it once from LIBRARY.");
                     failed++;
-                    AppendLog($"[ERROR] Batch update failed for {g.Name}: {ex.Message}");
+                    continue;
                 }
+                if (await DeployGameAsync(g, "Batch Engine Update", applied, showErrors: false)) ok++;
+                else failed++;
             }
 
             _storageService.SaveLibrary(_library);
