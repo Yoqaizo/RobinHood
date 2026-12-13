@@ -236,6 +236,7 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         DisplaySyncHelper.AttachBorderlessMaximizeHook(this);
+        AttachSnapLayoutHook();
         _trayIcon = new TrayIconHelper(this, $"Robin Hood v{App.AppVersion}", RestoreFromTray);
         AppIconManager.ApplyCompleteAppIcon(this, _trayIcon, _prefs.ActiveAppIcon, updateSystemTouchpoints: false);
         SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
@@ -580,7 +581,7 @@ public partial class MainWindow : Window
             RootWindowBorder.BorderThickness = new Thickness(0);
             TopTitleBarBorder.CornerRadius = new CornerRadius(0);
             FooterBorder.CornerRadius = new CornerRadius(0);
-            MaxRestoreBtn.Content = "❐";
+            MaxRestoreBtn.Content = "\uE923";   // restore symbol
             return;
         }
 
@@ -588,7 +589,7 @@ public partial class MainWindow : Window
         RootWindowBorder.BorderThickness = new Thickness(1);
         TopTitleBarBorder.CornerRadius = new CornerRadius(6, 6, 0, 0);
         FooterBorder.CornerRadius = new CornerRadius(0, 0, 6, 6);
-        MaxRestoreBtn.Content = "□";
+        MaxRestoreBtn.Content = "\uE922";       // maximize symbol
 
         if (WindowState == WindowState.Minimized && _prefs.MinimizeToTray)
         {
@@ -640,6 +641,76 @@ public partial class MainWindow : Window
             }
             DragMove();
         }
+    }
+
+    // ---- Green caption button = native maximize button (Windows 11 Snap Layouts) ----------------------
+    // Windows shows the Snap Layouts flyout only for a window that reports HTMAXBUTTON for the cursor
+    // position. The green button's area is reported as such; its press/hover then arrive as non-client
+    // messages, so they are handled here (the button's own Click is still used by keyboard/automation).
+    private const int WM_NCHITTEST = 0x0084, WM_NCMOUSEMOVE = 0x00A0, WM_NCLBUTTONDOWN = 0x00A1, WM_NCLBUTTONUP = 0x00A2,
+                      WM_NCLBUTTONDBLCLK = 0x00A3, WM_NCMOUSELEAVE = 0x02A2, HTMAXBUTTON = 9;
+    private bool _maxButtonNcPressed;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TRACKMOUSEEVENT { public int cbSize; public uint dwFlags; public IntPtr hwndTrack; public uint dwHoverTime; }
+    [DllImport("user32.dll")] private static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT tme);
+
+    private void AttachSnapLayoutHook()
+    {
+        try { System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(CaptionHook); }
+        catch { }
+    }
+
+    private bool IsOverMaxButton(IntPtr lParam)
+    {
+        if (!MaxRestoreBtn.IsVisible) return false;
+        try
+        {
+            long lp = lParam.ToInt64();
+            int x = (short)(lp & 0xFFFF), y = (short)((lp >> 16) & 0xFFFF);
+            var tl = MaxRestoreBtn.PointToScreen(new Point(0, 0));
+            var br = MaxRestoreBtn.PointToScreen(new Point(MaxRestoreBtn.ActualWidth, MaxRestoreBtn.ActualHeight));
+            return x >= tl.X && x < br.X && y >= tl.Y && y < br.Y;
+        }
+        catch { return false; }
+    }
+
+    private IntPtr CaptionHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        switch (msg)
+        {
+            case WM_NCHITTEST:
+                if (IsOverMaxButton(lParam)) { handled = true; return (IntPtr)HTMAXBUTTON; }
+                if (MaxRestoreBtn.Tag != null && !_maxButtonNcPressed) MaxRestoreBtn.Tag = null;
+                break;
+            case WM_NCMOUSEMOVE:
+                if (wParam.ToInt32() == HTMAXBUTTON)
+                {
+                    if (!_maxButtonNcPressed) MaxRestoreBtn.Tag = "hover";
+                    var tme = new TRACKMOUSEEVENT { cbSize = Marshal.SizeOf<TRACKMOUSEEVENT>(), dwFlags = 0x00000002 | 0x00000010, hwndTrack = hwnd };   // TME_LEAVE | TME_NONCLIENT
+                    TrackMouseEvent(ref tme);
+                }
+                break;   // not handled: Windows uses it for the Snap Layouts hover
+            case WM_NCLBUTTONDOWN:
+            case WM_NCLBUTTONDBLCLK:
+                if (wParam.ToInt32() == HTMAXBUTTON) { _maxButtonNcPressed = true; MaxRestoreBtn.Tag = "pressed"; handled = true; }
+                break;
+            case WM_NCLBUTTONUP:
+                if (wParam.ToInt32() == HTMAXBUTTON && _maxButtonNcPressed)
+                {
+                    _maxButtonNcPressed = false;
+                    MaxRestoreBtn.Tag = "hover";
+                    ToggleMaximizeRestore();
+                    handled = true;
+                }
+                _maxButtonNcPressed = false;
+                break;
+            case WM_NCMOUSELEAVE:
+                _maxButtonNcPressed = false;
+                MaxRestoreBtn.Tag = null;
+                break;
+        }
+        return IntPtr.Zero;
     }
 
     private void ToggleMaximizeRestore()

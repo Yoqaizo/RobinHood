@@ -125,7 +125,9 @@ public static class DisplaySyncHelper
             {
                 if (msg == WM_GETMINMAXINFO)
                 {
-                    ApplyMonitorMaxBounds(h, lParam);
+                    // Handling this message replaces WPF's own handler, which is what normally enforces
+                    // MinWidth/MinHeight; so the minimum track size must be supplied here as well.
+                    ApplyMonitorMaxBounds(h, lParam, window);
                     handled = true;
                 }
                 return IntPtr.Zero;
@@ -134,7 +136,10 @@ public static class DisplaySyncHelper
         catch { }
     }
 
-    private static void ApplyMonitorMaxBounds(IntPtr hwnd, IntPtr lParam)
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    private static void ApplyMonitorMaxBounds(IntPtr hwnd, IntPtr lParam, Window window)
     {
         IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         if (monitor == IntPtr.Zero) return;
@@ -147,6 +152,15 @@ public static class DisplaySyncHelper
         mmi.ptMaxPosition.Y = Math.Abs(mi.rcWork.Top - mi.rcMonitor.Top);
         mmi.ptMaxSize.X = Math.Abs(mi.rcWork.Right - mi.rcWork.Left);
         mmi.ptMaxSize.Y = Math.Abs(mi.rcWork.Bottom - mi.rcWork.Top);
+
+        // Minimum size in physical pixels at the window's current DPI (per-monitor aware), never larger than
+        // the monitor's work area so the whole window stays reachable on small screens.
+        double scale = 1.0;
+        try { uint dpi = GetDpiForWindow(hwnd); if (dpi > 0) scale = dpi / 96.0; } catch { }
+        int minW = (int)Math.Ceiling((double.IsFinite(window.MinWidth) ? window.MinWidth : 0) * scale);
+        int minH = (int)Math.Ceiling((double.IsFinite(window.MinHeight) ? window.MinHeight : 0) * scale);
+        mmi.ptMinTrackSize.X = Math.Min(Math.Max(mmi.ptMinTrackSize.X, minW), mmi.ptMaxSize.X);
+        mmi.ptMinTrackSize.Y = Math.Min(Math.Max(mmi.ptMinTrackSize.Y, minH), mmi.ptMaxSize.Y);
         Marshal.StructureToPtr(mmi, lParam, true);
     }
 

@@ -106,9 +106,12 @@
                             </StackPanel>
                         </Button>
 
-                        <Button Content="—" Style="{StaticResource SteamTitleBtn}" Click="MinimizeBtn_Click" ToolTip="Minimize window" />
-                        <Button x:Name="MaxRestoreBtn" Content="□" Style="{StaticResource SteamTitleBtn}" Click="MaximizeRestoreBtn_Click" ToolTip="Toggle fullscreen maximize" />
-                        <Button Content="✕" Style="{StaticResource SteamTitleBtn}" Click="CloseBtn_Click" ToolTip="Close Robin Hood" />
+                        <!-- macOS-style window controls on the right: maximize/restore (green), minimize (yellow), close (red, far right) -->
+                        <StackPanel x:Name="CaptionButtons" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,4,0">
+                            <Button x:Name="MaxRestoreBtn" Style="{StaticResource MacCaptionButton}" Background="#28C840" Content="&#xE922;" Click="MaximizeRestoreBtn_Click" />
+                            <Button x:Name="MinimizeBtn" Style="{StaticResource MacCaptionButton}" Background="#FEBC2E" Content="&#xE921;" Click="MinimizeBtn_Click" ToolTip="Minimize" />
+                            <Button x:Name="CloseBtn" Style="{StaticResource MacCaptionButton}" Background="#FF5F57" Content="&#xE8BB;" Click="CloseBtn_Click" ToolTip="Close Robin Hood" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>

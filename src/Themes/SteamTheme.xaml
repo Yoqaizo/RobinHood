@@ -954,6 +954,51 @@
     </Style>
 
     <!-- Steam Window Control Button (Smooth Hover Shade) -->
+    <!-- macOS-style "traffic light" caption buttons (close / minimize / maximize). The dot colour comes from
+         Background, the symbol from Content; it fades in on hover. Tag "hover"/"pressed" is set from code for the
+         maximize button, whose hover is reported by Windows as the native maximize button (Snap Layouts). -->
+    <Style x:Key="MacCaptionButton" TargetType="Button">
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+        <Setter Property="FontSize" Value="7" />
+        <Setter Property="Foreground" Value="#99000000" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent">
+                        <Ellipse x:Name="Dot" Width="13" Height="13" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="0.6" />
+                        <Ellipse x:Name="Shade" Width="13" Height="13" Fill="#000000" Opacity="0" />
+                        <ContentPresenter x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" Margin="0,1,0,0" />
+                    </Grid>
+                    <ControlTemplate.Resources>
+                        <Storyboard x:Key="ShowGlyph"><DoubleAnimation Storyboard.TargetName="Glyph" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" /></Storyboard>
+                        <Storyboard x:Key="HideGlyph"><DoubleAnimation Storyboard.TargetName="Glyph" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" /></Storyboard>
+                    </ControlTemplate.Resources>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource ShowGlyph}" /></Trigger.EnterActions>
+                            <Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HideGlyph}" /></Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="hover">
+                            <Trigger.EnterActions><BeginStoryboard Storyboard="{StaticResource ShowGlyph}" /></Trigger.EnterActions>
+                            <Trigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HideGlyph}" /></Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shade" Property="Opacity" Value="0.22" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="pressed">
+                            <Setter TargetName="Shade" Property="Opacity" Value="0.22" />
+                            <Setter TargetName="Glyph" Property="Opacity" Value="1" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="SteamTitleBtn" TargetType="Button">
         <Setter Property="Width" Value="34" />
         <Setter Property="Height" Value="26" />
