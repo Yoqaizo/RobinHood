@@ -26,6 +26,7 @@
     <!-- Real x86/x64 test "game" used by RealEngineIntegrationTests (built by Integration\TestGame\build-testgame.ps1). -->
     <None Include="Integration\TestGame\bin\testgame_x86.exe" Link="TestGame\testgame_x86.exe" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Integration\TestGame\bin\testgame_x64.exe" Link="TestGame\testgame_x64.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Integration\TestGame\bin\fakeinstaller_9.9.9.exe" Link="TestGame\fakeinstaller_9.9.9.exe" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

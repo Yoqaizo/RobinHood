@@ -120,24 +120,228 @@ public class GameScannerService
         return legacy;
     }
 
-    public List<ManagedGameEntry> ScanLibraryRoot(string libraryRoot, GbeConfigProfile defaultProfile)
+    /// <summary>Result of scanning a folder that may contain one or many games.</summary>
+    public sealed class GameDiscoveryResult
     {
-        var results = new List<ManagedGameEntry>();
-        if (!Directory.Exists(libraryRoot))
-            return results;
+        /// <summary>Confirmed games (each at its real installation root), ready for a preview.</summary>
+        public List<ManagedGameEntry> Games { get; } = new();
+        /// <summary>Folders that looked like games but had no Steam API DLL or AppID (not imported).</summary>
+        public List<string> Skipped { get; } = new();
+        /// <summary>True when the scan stopped at its folder budget (very large trees).</summary>
+        public bool Truncated { get; set; }
+    }
 
-        foreach (var subDir in Directory.GetDirectories(libraryRoot))
+    /// <summary>Kept for compatibility: the confirmed games of <see cref="DiscoverGames"/>.</summary>
+    public List<ManagedGameEntry> ScanLibraryRoot(string libraryRoot, GbeConfigProfile defaultProfile) =>
+        DiscoverGames(libraryRoot, defaultProfile).Games;
+
+    // Folders that never contain a standalone game (support content, system locations, tool output).
+    private static readonly HashSet<string> NonGameDirNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "_CommonRedist", "CommonRedist", "Redist", "Redistributable", "Redistributables", "vcredist", "VCRedist",
+        "DirectX", "DXSETUP", "PhysX", "DotNet", "dotNetFx", "Prerequisites", "Prereqs", "__Installer", "Installer",
+        "Installers", "Support", "Soundtrack", "OST", "Manuals", "Docs", "Documentation", "Artbook",
+        "$RECYCLE.BIN", "System Volume Information", "Windows", "Recovery", "PerfLogs", "ProgramData", "AppData",
+        "node_modules", ".git", "steam_settings", "shadercache", "compatdata", "downloading", "temp", "workshop",
+        "__pycache__", BackupFolderName
+    };
+
+    // Folders that hold a game's executables below its real installation root.
+    private static readonly HashSet<string> BinaryDirNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bin", "bin32", "bin64", "binaries", "win64", "win32", "x64", "x86", "x86_64", "amd64"
+    };
+
+    // Executables that are not the game itself.
+    private static readonly string[] NonGameExeTerms =
+    {
+        "unins", "uninst", "setup", "install", "crash", "report", "redist", "vcredist", "dxsetup", "dxwebsetup",
+        "directx", "dotnet", "prereq", "ue4prereq", "ueprereq", "updater", "patcher", "dedicated", "server",
+        "benchmark", "editor", "sdk", "steamclient_loader", "generate_interfaces", "lobby_connect", "cefprocess",
+        "webhelper", "easyanticheat", "battleye", "be_service", "activation", "register", "oalinst", "physx",
+        "touchup", "cleanup", "quicksfv", "7z", "unitycrashhandler", "notification_helper", "vc_redist"
+    };
+
+    private static readonly EnumerationOptions TopLevel = new()
+    {
+        RecurseSubdirectories = false,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+    };
+
+    private const int MaxDiscoveryDepth = 6;
+    private const int MaxDiscoveryFolders = 20000;
+
+    /// <summary>
+    /// Finds the actual game installation roots under <paramref name="selectedRoot"/> (the folder itself,
+    /// its children or nested containers). A folder counts as a game root by its own structure: a Unity
+    /// player (X.exe + X_Data), an Unreal package (Engine + project Binaries), steam_appid.txt, or a real game
+    /// executable with steam_api(64).dll next to it or in its bin/Win64-style folders. The walk never enters
+    /// a found game, support folders (redistributables, installers), system folders or junctions/symlinks.
+    /// Every root is then read by <see cref="ScanGameFolder"/> and kept only if it has a Steam API DLL or an
+    /// AppID (the import rule RobinHood always used); Steam library manifests supply the display name.
+    /// </summary>
+    public GameDiscoveryResult DiscoverGames(string selectedRoot, GbeConfigProfile defaultProfile, CancellationToken ct = default)
+    {
+        var result = new GameDiscoveryResult();
+        string root;
+        try { root = Path.GetFullPath(selectedRoot).TrimEnd('\\', '/'); } catch { return result; }
+        if (!Directory.Exists(root)) return result;
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\');
+        if (root.Equals(windowsDir, StringComparison.OrdinalIgnoreCase) || root.StartsWith(windowsDir + "\\", StringComparison.OrdinalIgnoreCase))
+            return result;
+
+        var steamManifests = new Dictionary<string, (string Name, string AppId)>(StringComparer.OrdinalIgnoreCase);
+        ReadSteamManifests(Path.GetDirectoryName(root), steamManifests);        // e.g. steamapps\common selected
+        ReadSteamManifests(Path.GetDirectoryName(Path.GetDirectoryName(root) ?? ""), steamManifests);
+
+        var roots = new List<string>();
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((root, 0));
+        int visited = 0;
+        while (queue.Count > 0)
         {
+            ct.ThrowIfCancellationRequested();
+            var (dir, depth) = queue.Dequeue();
+            if (++visited > MaxDiscoveryFolders) { result.Truncated = true; break; }
+
+            if (Path.GetFileName(dir).Equals("steamapps", StringComparison.OrdinalIgnoreCase))
+                ReadSteamManifests(dir, steamManifests);
+
+            if (IsGameRoot(dir))
+            {
+                roots.Add(ClimbToInstallRoot(dir, root));
+                continue;                       // never scan inside a game
+            }
+            if (depth >= MaxDiscoveryDepth) continue;
+
+            string[] children;
+            try { children = Directory.GetDirectories(dir, "*", TopLevel); } catch { continue; }
+            foreach (var child in children)
+            {
+                string name = Path.GetFileName(child);
+                if (NonGameDirNames.Contains(name) || name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase)) continue;
+                queue.Enqueue((child, depth + 1));
+            }
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var gameRoot in roots.Select(r => r.TrimEnd('\\')).Where(r => seen.Add(r)))
+        {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                var found = ScanGameFolder(subDir, defaultProfile);
-                if (found.DetectedDlls.Count > 0 || !string.IsNullOrEmpty(found.AppId))
-                    results.Add(found);
+                var entry = ScanGameFolder(gameRoot, defaultProfile);
+                if (entry.DetectedDlls.Count == 0 && string.IsNullOrEmpty(entry.AppId))
+                {
+                    result.Skipped.Add(gameRoot);   // not provably a Steam game: never imported silently
+                    continue;
+                }
+                if (steamManifests.TryGetValue(gameRoot, out var manifest))
+                {
+                    if (!string.IsNullOrWhiteSpace(manifest.Name)) entry.Name = manifest.Name;
+                    if (string.IsNullOrEmpty(entry.AppId) && manifest.AppId != "480") entry.AppId = manifest.AppId;
+                }
+                result.Games.Add(entry);
+            }
+            catch
+            {
+                result.Skipped.Add(gameRoot);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Cheap, structure-only test of one folder (its own files and a few known sub-folders).</summary>
+    private static bool IsGameRoot(string dir)
+    {
+        List<FileInfo> files;
+        List<string> dirs;
+        try
+        {
+            var di = new DirectoryInfo(dir);
+            files = di.EnumerateFiles("*", TopLevel).ToList();
+            dirs = di.EnumerateDirectories("*", TopLevel).Select(d => d.Name).ToList();
+        }
+        catch { return false; }
+
+        var gameExes = files.Where(IsLikelyGameExe).ToList();
+        bool steamApiHere = files.Any(f => IsSteamApiName(f.Name));
+        bool appIdHere = files.Any(f => f.Name.Equals("steam_appid.txt", StringComparison.OrdinalIgnoreCase));
+        var dirSet = new HashSet<string>(dirs, StringComparer.OrdinalIgnoreCase);
+
+        // Unity player: Game.exe next to Game_Data.
+        if (gameExes.Any(e => dirSet.Contains(Path.GetFileNameWithoutExtension(e.Name) + "_Data")))
+            return true;
+        // Unreal package: Engine + <Project>\Binaries.
+        if (dirSet.Contains("Engine") && dirs.Any(d => !d.Equals("Engine", StringComparison.OrdinalIgnoreCase) &&
+                                                     Directory.Exists(Path.Combine(dir, d, "Binaries"))))
+            return true;
+        if (gameExes.Count == 0) return false;
+        if (steamApiHere || appIdHere) return true;
+        // Executable here, Steam API DLL in this game's own binary folders (bin\x64, Binaries\Win64, ...).
+        foreach (var d in dirs.Where(BinaryDirNames.Contains))
+        {
+            string sub = Path.Combine(dir, d);
+            if (HasSteamApi(sub)) return true;
+            try
+            {
+                foreach (var d2 in Directory.EnumerateDirectories(sub, "*", TopLevel))
+                    if (BinaryDirNames.Contains(Path.GetFileName(d2)) && HasSteamApi(d2)) return true;
             }
             catch { }
         }
+        return false;
+    }
 
-        return results;
+    private static bool HasSteamApi(string dir)
+    {
+        try { return Directory.EnumerateFiles(dir, "steam_api*.dll", TopLevel).Any(f => IsSteamApiName(Path.GetFileName(f))); }
+        catch { return false; }
+    }
+
+    private static bool IsSteamApiName(string name) =>
+        name.Equals("steam_api.dll", StringComparison.OrdinalIgnoreCase) || name.Equals("steam_api64.dll", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLikelyGameExe(FileInfo f)
+    {
+        if (!f.Extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || f.Length < 64 * 1024) return false;
+        string n = f.Name.ToLowerInvariant();
+        if (n == "steam.exe") return false;
+        return !NonGameExeTerms.Any(n.Contains);
+    }
+
+    /// <summary>A root found in bin\Win64-style folders belongs to the folder above them (not above the scan root).</summary>
+    private static string ClimbToInstallRoot(string dir, string scanRoot)
+    {
+        string current = dir;
+        while (BinaryDirNames.Contains(Path.GetFileName(current)) &&
+               !current.Equals(scanRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            string? parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || parent.Length < scanRoot.Length) break;
+            current = parent;
+        }
+        return current;
+    }
+
+    /// <summary>Reads Steam appmanifest_*.acf files: common\&lt;installdir&gt; -> (name, appid).</summary>
+    private static void ReadSteamManifests(string? steamappsDir, Dictionary<string, (string Name, string AppId)> into)
+    {
+        if (string.IsNullOrEmpty(steamappsDir) || !Directory.Exists(steamappsDir)) return;
+        try
+        {
+            foreach (var acf in Directory.EnumerateFiles(steamappsDir, "appmanifest_*.acf", TopLevel))
+            {
+                string text = File.ReadAllText(acf);
+                string name = Regex.Match(text, "\"name\"\\s+\"([^\"]*)\"").Groups[1].Value;
+                string install = Regex.Match(text, "\"installdir\"\\s+\"([^\"]*)\"").Groups[1].Value;
+                string appId = Regex.Match(text, "\"appid\"\\s+\"(\\d+)\"").Groups[1].Value;
+                if (install.Length > 0)
+                    into[Path.Combine(steamappsDir, "common", install)] = (name, appId);
+            }
+        }
+        catch { }
     }
 
     public static bool? DetectIs64BitPe(string binaryPath)

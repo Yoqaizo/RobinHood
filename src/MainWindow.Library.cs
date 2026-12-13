@@ -81,13 +81,7 @@ public partial class MainWindow : Window
     private void LibraryRemoveGame_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is ManagedGameEntry game)
-        {
-            _library.Remove(game);
-            ApplyLibraryFilter();
-            if (_currentGame == game)
-                ShowLibraryHomeShelf(animate: true);
-            _storageService.SaveLibrary(_library);
-        }
+            ConfirmRemoveGameFromLibrary(game);
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -177,6 +171,27 @@ public partial class MainWindow : Window
         {
             SetFooter("Scanning game directory...");
             AppendLog($"[SCAN] Analyzing target: {path}");
+
+            // A folder that holds other games (not a game itself) goes through discovery + preview instead
+            // of being added as one "game". A folder with no recognisable game keeps the old behaviour.
+            if (Directory.Exists(path))
+            {
+                var discovery = await Task.Run(() => _scannerService.DiscoverGames(path, _prefs.DefaultProfile));
+                string norm = NormalizeGamePath(path);
+                if (discovery.Games.Count > 0 && !(discovery.Games.Count == 1 && NormalizeGamePath(discovery.Games[0].GameDirectory) == norm))
+                {
+                    var added = ImportDiscoveredGames(discovery);
+                    if (added != null)
+                    {
+                        await _coverCache.HydrateLibraryCoversAsync(added);
+                        foreach (var g in added) await EnrichMetadataSilentlyAsync(g);
+                        ApplyLibraryFilter();
+                        _storageService.SaveLibrary(_library);
+                    }
+                    SetFooter(added == null ? "Nothing added." : $"Added {added.Count} game(s) to the Library.");
+                    return;
+                }
+            }
 
             var scanned = await Task.Run(() => _scannerService.ScanGameFolder(path, _prefs.DefaultProfile));
 
@@ -945,7 +960,8 @@ public partial class MainWindow : Window
         try
         {
             _filteredLibrary.Clear();
-            foreach (var g in _library)
+            // Pinned games first (any number of them), each group keeping the Library's own order.
+            foreach (var g in _library.Where(x => x.IsPinned).Concat(_library.Where(x => !x.IsPinned)))
             {
                 if (onlyPatched && !g.IsPatched) continue;
                 if (onlyOriginal && g.IsPatched) continue;
@@ -991,22 +1007,11 @@ public partial class MainWindow : Window
             SetFooter($"Scanning {dlg.FolderName}...");
             AppendLog($"[SCAN] Scanning library directory: {dlg.FolderName}");
 
-            var found = await Task.Run(() => _scannerService.ScanLibraryRoot(dlg.FolderName, _prefs.DefaultProfile));
-            var addedGames = new List<ManagedGameEntry>();
-
-            foreach (var game in found)
-            {
-                if (!_library.Any(existing => existing.GameDirectory.Equals(game.GameDirectory, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _library.Add(game);
-                    addedGames.Add(game);
-                }
-            }
-
-            ApplyLibraryFilter();
-            _storageService.SaveLibrary(_library);
-            AppendLog($"[SCAN] Found {found.Count} Steam games ({addedGames.Count} newly added).");
-            SetFooter($"Scan complete: {found.Count} games.");
+            var discovery = await Task.Run(() => _scannerService.DiscoverGames(dlg.FolderName, _prefs.DefaultProfile));
+            AppendLog($"[SCAN] Found {discovery.Games.Count} game folder(s); {discovery.Skipped.Count} folder(s) skipped as unconfirmed{(discovery.Truncated ? "; very large folder, scan stopped at its limit" : "")}.");
+            var addedGames = ImportDiscoveredGames(discovery);
+            if (addedGames == null) { SetFooter("Scan finished: nothing added."); return; }
+            SetFooter($"Added {addedGames.Count} game(s) to the Library.");
 
             // Covers and metadata only for games that were actually added (the others are already in
             // the library with their own data; enriching the scanned copies was wasted network work).
@@ -1090,6 +1095,187 @@ public partial class MainWindow : Window
         {
             UpdateAllEnginesBtn.IsEnabled = true;
         }
+    }
+
+    #endregion
+
+    #region Library context menu, pinning and discovered-game import
+
+    private void InitializeLibraryContextMenus()
+    {
+        foreach (FrameworkElement host in new FrameworkElement[] { SidebarGamesList, LibraryItemsControl })
+        {
+            host.ContextMenu = new ContextMenu { Style = (Style)FindResource("SteamContextMenu") };
+            host.ContextMenuOpening += GameList_ContextMenuOpening;
+        }
+    }
+
+    /// <summary>Right-click (or Shift+F10 / Menu key) on a game in the sidebar or the shelf.</summary>
+    private void GameList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        e.Handled = true;   // the menu is opened here, for the game under the cursor only
+        if (sender is not FrameworkElement host || host.ContextMenu is not ContextMenu menu) return;
+        var source = e.OriginalSource as DependencyObject;
+        var game = FindGameFromElement(source, host);
+        if (game == null) return;
+
+        BuildGameContextMenu(menu, game);
+        bool fromKeyboard = e.CursorLeft < 0 && e.CursorTop < 0;
+        menu.PlacementTarget = fromKeyboard && source is UIElement item ? item : host;
+        menu.Placement = fromKeyboard ? System.Windows.Controls.Primitives.PlacementMode.Bottom : System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.IsOpen = true;     // WPF keeps the popup on screen; Escape / clicking outside closes it
+    }
+
+    private static ManagedGameEntry? FindGameFromElement(DependencyObject? d, DependencyObject stopAt)
+    {
+        while (d != null && d != stopAt)
+        {
+            if (d is FrameworkElement fe && fe.DataContext is ManagedGameEntry g) return g;
+            d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        }
+        return null;
+    }
+
+    private void BuildGameContextMenu(ContextMenu menu, ManagedGameEntry game)
+    {
+        var itemStyle = (Style)FindResource("SteamContextMenuItem");
+        MenuItem Item(string text, string glyph, Action action)
+        {
+            var mi = new MenuItem
+            {
+                Header = text,
+                Style = itemStyle,
+                Icon = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center }
+            };
+            mi.Click += (_, _) => action();
+            return mi;
+        }
+
+        menu.Items.Clear();
+        menu.Items.Add(Item(L("CtxBrowseFiles"), "\uE838", () => BrowseLocalFiles(game)));
+        menu.Items.Add(Item(game.IsPinned ? L("CtxUnpin") : L("CtxPin"), game.IsPinned ? "\uE77A" : "\uE718", () => TogglePin(game)));
+        menu.Items.Add(new Separator { Style = (Style)FindResource("SteamContextMenuSeparator") });
+        menu.Items.Add(Item(L("CtxRemoveFromLibrary"), "\uE74D", () => ConfirmRemoveGameFromLibrary(game)));
+    }
+
+    /// <summary>Opens the game's stored installation folder in Explorer (read only).</summary>
+    private void BrowseLocalFiles(ManagedGameEntry game)
+    {
+        string dir = game.GameDirectory;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            MessageBox.Show(this, string.Format(L("CtxFolderMissing"), dir), game.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[LIBRARY] Could not open {dir}: {ex.Message}");
+        }
+    }
+
+    private void TogglePin(ManagedGameEntry game)
+    {
+        game.IsPinned = !game.IsPinned;
+        ApplyLibraryFilter();
+        _storageService.SaveLibrary(_library);
+    }
+
+    /// <summary>Removes only the Library entry after confirmation. Nothing on disk is touched.</summary>
+    private void ConfirmRemoveGameFromLibrary(ManagedGameEntry game)
+    {
+        var answer = MessageBox.Show(this, string.Format(L("CtxRemoveConfirm"), game.Name), L("CtxRemoveFromLibrary"),
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        _library.Remove(game);
+        ApplyLibraryFilter();
+        if (_currentGame == game)
+            ShowLibraryHomeShelf(animate: true);
+        _storageService.SaveLibrary(_library);
+        AppendLog($"[LIBRARY] Removed '{game.Name}' from the Library (files on disk untouched).");
+    }
+
+    private static string NormalizeGamePath(string path)
+    {
+        try { return Path.GetFullPath(path).TrimEnd('\\', '/').ToUpperInvariant(); }
+        catch { return path.TrimEnd('\\', '/').ToUpperInvariant(); }
+    }
+
+    /// <summary>
+    /// Shows the discovered games for confirmation and adds the chosen ones. Games already in the Library
+    /// (same installation folder or same AppID) are listed but cannot be added again. Returns the added
+    /// games, or null when nothing was added.
+    /// </summary>
+    private List<ManagedGameEntry>? ImportDiscoveredGames(GameScannerService.GameDiscoveryResult discovery)
+    {
+        if (discovery.Games.Count == 0)
+        {
+            string msg = L("ScanPreviewNone") + (discovery.Skipped.Count > 0 ? "\n\n" + string.Format(L("ScanPreviewSkipped"), discovery.Skipped.Count) : "");
+            MessageBox.Show(this, msg, L("ScanPreviewTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return null;
+        }
+
+        var knownPaths = new HashSet<string>(_library.Select(g => NormalizeGamePath(g.GameDirectory)));
+        var knownIds = new HashSet<string>(_library.Select(g => StorageService.NormalizeSteamAppId(g.AppId)).Where(id => id.Length > 0));
+        var rows = new List<(ManagedGameEntry Game, CheckBox Box)>();
+
+        var list = new StackPanel();
+        var seenIds = new HashSet<string>();
+        foreach (var g in discovery.Games)
+        {
+            string id = StorageService.NormalizeSteamAppId(g.AppId);
+            bool existing = knownPaths.Contains(NormalizeGamePath(g.GameDirectory)) || (id.Length > 0 && (knownIds.Contains(id) || !seenIds.Add(id)));
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = existing ? L("ScanPreviewInLibrary") + "  ·  " + g.GameDirectory : g.GameDirectory, FontSize = 10.5, Foreground = (Brush)FindResource("TextSecondaryBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
+            var box = new CheckBox { Content = text, IsChecked = !existing, IsEnabled = !existing, Margin = new Thickness(0, 0, 0, 8), Foreground = Brushes.White, VerticalContentAlignment = VerticalAlignment.Center };
+            list.Children.Add(box);
+            if (!existing) rows.Add((g, box));
+        }
+
+        var addBtn = new Button { Content = L("ScanPreviewAdd"), Style = (Style)FindResource("SteamPlayButton"), Height = 30, MinHeight = 30, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
+        var cancelBtn = new Button { Content = L("ScanPreviewCancel"), Style = (Style)FindResource("SteamGhostButton"), IsCancel = true };
+        void Refresh() => addBtn.IsEnabled = rows.Any(r => r.Box.IsChecked == true);
+        foreach (var r in rows) { r.Box.Checked += (_, _) => Refresh(); r.Box.Unchecked += (_, _) => Refresh(); }
+        Refresh();
+
+        var body = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+        body.Children.Add(new TextBlock { Text = L("ScanPreviewTitle"), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
+        body.Children.Add(new TextBlock { Text = string.Format(L("ScanPreviewSub"), discovery.Games.Count), FontSize = 11.5, Foreground = (Brush)FindResource("TextSecondaryBrush"), Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+        if (discovery.Skipped.Count > 0)
+            body.Children.Add(new TextBlock { Text = string.Format(L("ScanPreviewSkipped"), discovery.Skipped.Count), FontSize = 11, Foreground = (Brush)FindResource("TextMutedBrush"), Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new Border
+        {
+            Margin = new Thickness(0, 12, 0, 12), Padding = new Thickness(12, 10, 12, 2), CornerRadius = new CornerRadius(4),
+            Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x20, 0x29)), BorderBrush = (Brush)FindResource("BorderSubtleBrush"), BorderThickness = new Thickness(1),
+            Child = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
+        });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(cancelBtn);
+        buttons.Children.Add(addBtn);
+        body.Children.Add(buttons);
+
+        var win = new Window
+        {
+            Owner = this, Title = L("ScanPreviewTitle"), Width = 580, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None, Background = (Brush)FindResource("SurfaceBgBrush"),
+            BorderBrush = (Brush)FindResource("BorderSubtleBrush"), BorderThickness = new Thickness(1), Content = body
+        };
+        addBtn.Click += (_, _) => win.DialogResult = true;
+        if (win.ShowDialog() != true) return null;
+
+        var chosen = rows.Where(r => r.Box.IsChecked == true).Select(r => r.Game).ToList();
+        if (chosen.Count == 0) return null;
+        foreach (var g in chosen) _library.Add(g);
+        ApplyLibraryFilter();
+        _storageService.SaveLibrary(_library);
+        foreach (var g in chosen) AppendLog($"[SCAN] Added '{g.Name}' ({g.GameDirectory}).");
+        return chosen;
     }
 
     #endregion

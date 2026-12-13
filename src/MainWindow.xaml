@@ -72,6 +72,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="{DynamicResource AppLogoImageSource}" Width="21" Height="21" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
                         <TextBlock Text="Robin Hood" FontSize="12.5" FontWeight="SemiBold" Foreground="#C5CBD3" VerticalAlignment="Center" />
+                        <Button x:Name="TopUpdateBtn" Style="{StaticResource SteamUpdatePillButton}" Content="Update" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Click="TopUpdateBtn_Click" ToolTip="A newer version of Robin Hood is available" />
                     </StackPanel>
 
                     <!-- Right: Theme-Synced Square Guide Button + 2x Steam Player Profile Pill + Window Controls -->
@@ -353,7 +354,21 @@
                                                 </Grid>
                                             </Border>
                                             <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding SidebarTitleColorHex}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding StatusColorHex}" VerticalAlignment="Center" Margin="6,0,2,0" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE718;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource AccentSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" ToolTip="Pinned">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                                </TextBlock>
+                                                <Ellipse Width="6" Height="6" Fill="{Binding StatusColorHex}" VerticalAlignment="Center" Margin="6,0,2,0" />
+                                            </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -421,6 +436,19 @@
                                                             </Border>
                                                             <Border Background="#DD171D25" CornerRadius="2" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="7">
                                                                 <TextBlock Text="{Binding AppId, StringFormat='AppID: {0}'}" FontSize="9.5" Foreground="#DCDEDF" />
+                                                            </Border>
+                                                            <Border Background="#DD171D25" CornerRadius="2" Padding="5,3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="7" ToolTip="Pinned">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="&#xE718;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource AccentSecondaryBrush}" />
                                                             </Border>
                                                         </Grid>
                                                         <StackPanel Margin="10,8">
@@ -1664,7 +1692,7 @@
                                         <!-- App Self-Updater Section -->
                                         <TextBlock x:Name="UpdatesSectionHeader" Text="ROBIN HOOD UPDATES" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,0,0,8" />
 
-                                        <Border Background="#1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,18">
+                                        <Border x:Name="AppUpdateCard" Background="#1A2029" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,18">
                                             <StackPanel>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -1672,15 +1700,24 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                        <TextBlock x:Name="AppUpdateTitleText" Text="Robin Hood v0.9" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                        <TextBlock x:Name="AppUpdateTitleText" Text="Robin Hood v1.0.0" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                        <TextBlock x:Name="AppUpdateVersionsText" FontSize="11.5" Foreground="{DynamicResource AccentSecondaryBrush}" Margin="0,3,0,0" Visibility="Collapsed" />
                                                         <TextBlock x:Name="AppUpdateStatusText" Text="Verified GitHub Release updater with SHA-256 integrity check" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button x:Name="CheckAppUpdateBtn" Content="🔄 Check for Updates" Style="{StaticResource SteamGhostButton}" Click="CheckAppUpdateBtn_Click" ToolTip="Check GitHub Releases for a newer version of Robin Hood" />
                                                         <Button x:Name="InstallAppUpdateBtn" Content="⬇ Download &amp; Install" Style="{StaticResource SteamPlayButton}" Height="28" MinHeight="28" FontSize="12" Padding="12,4" Margin="8,0,0,0" Visibility="Collapsed" Click="InstallAppUpdateBtn_Click" ToolTip="Download installer, verify SHA-256 checksum and launch update" />
+                                                        <Button x:Name="AppUpdateRetryBtn" Content="Retry" Style="{StaticResource SteamPlayButton}" Height="28" MinHeight="28" FontSize="12" Padding="12,4" Margin="8,0,0,0" Visibility="Collapsed" Click="AppUpdateRetryBtn_Click" ToolTip="Try again; a partial download resumes where it stopped" />
+                                                        <Button x:Name="AppUpdateCancelBtn" Content="Cancel" Style="{StaticResource SteamGhostButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="AppUpdateCancelBtn_Click" ToolTip="Stop the download; nothing is installed and the downloaded part is kept" />
                                                     </StackPanel>
                                                 </Grid>
-                                                <ProgressBar x:Name="AppUpdateProgressBar" Style="{StaticResource SteamProgressBar}" Minimum="0" Maximum="100" Value="0" Margin="0,10,0,0" Visibility="Collapsed" />
+                                                <StackPanel x:Name="AppUpdateProgressPanel" Margin="0,10,0,0" Visibility="Collapsed">
+                                                    <ProgressBar x:Name="AppUpdateProgressBar" Style="{StaticResource SteamProgressBar}" Minimum="0" Maximum="100" Value="0" />
+                                                    <Grid Margin="0,5,0,0">
+                                                        <TextBlock x:Name="AppUpdateProgressText" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Left" />
+                                                        <TextBlock x:Name="AppUpdateStageText" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                                                    </Grid>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
 
@@ -1723,7 +1760,7 @@
                                                     <TextBlock Text="GUI Version Of GoldBerg and Steam Simulator" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <Border Grid.Column="2" Background="#14181F" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="3" Padding="10,4" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="CreditsVersionText" Text="v0.9" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                                    <TextBlock x:Name="CreditsVersionText" Text="v1.0.0" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
                                                 </Border>
                                             </Grid>
                                         </Border>
@@ -2245,7 +2282,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Ellipse x:Name="FooterLanDot" Width="6" Height="6" Fill="#59BF40" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <TextBlock x:Name="FooterLanIpText" Text="LAN" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#8B929A" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <TextBlock x:Name="FooterVersionText" Text="v0.9" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="FooterVersionText" Text="v1.0.0" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
             </Border>

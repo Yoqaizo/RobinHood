@@ -255,6 +255,14 @@ public class ManagedGameEntry : INotifyPropertyChanged
         set { _runAsAdmin = value; OnPropertyChanged(); }
     }
 
+    private bool _isPinned;
+    /// <summary>Pinned games are listed above all others (any number can be pinned). Saved in library.json.</summary>
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set { _isPinned = value; OnPropertyChanged(); }
+    }
+
     public string CoverImageUrl
     {
         get => _coverImageUrl;

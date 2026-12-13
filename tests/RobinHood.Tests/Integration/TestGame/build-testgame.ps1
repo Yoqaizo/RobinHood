@@ -19,4 +19,12 @@ foreach ($a in @(@{ Arch = 'x86'; Vars = 'vcvars32.bat' }, @{ Arch = 'x64'; Vars
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $out)) { Write-Host "Build failed for $($a.Arch)"; exit 5 }
     Write-Host "built $out"
 }
+# Updater test fixture: tiny x64 exe with a "Robin Hood 9.9.9" version resource.
+$vars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+$res = Join-Path $env:TEMP 'rh_fakeinstaller.res'
+$obj = Join-Path $env:TEMP 'rh_fakeinstaller.obj'
+$out = Join-Path $bin 'fakeinstaller_9.9.9.exe'
+& cmd.exe /c "call `"$vars`" >nul && rc /nologo /fo `"$res`" `"$here\fakeinstaller.rc`" && cl /nologo /O1 /MT `"$here\fakeinstaller.c`" `"$res`" /Fo`"$obj`" /Fe`"$out`" /link /SUBSYSTEM:CONSOLE /BREPRO"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $out)) { Write-Host 'Build failed for fakeinstaller'; exit 5 }
+Write-Host "built $out"
 exit 0

@@ -269,59 +269,114 @@ public partial class MainWindow : Window
 
     #region In-App SHA-256 Self-Updater & Export/Import Config Backup
 
-    private async Task CheckForAppUpdateSilentlyOnStartupAsync()
+    // ---- Self-updater -------------------------------------------------------------------------------
+    // One update interface: the SETTINGS -> Updates card (reused and extended). The title-bar "Update" pill
+    // only appears for a verified newer stable release and opens that card. All network and file work runs
+    // off the UI thread; the UI only receives throttled, real progress values.
+
+    private CancellationTokenSource? _appUpdateCts;
+    private bool _appUpdateBusy;
+
+    /// <summary>Started once from Loaded: verify a just-finished update, then the bounded startup check.</summary>
+    private async Task RunStartupUpdateFlowAsync()
     {
         try
         {
-            await Task.Delay(2500);
-            var info = await _appUpdateService.CheckForUpdateAsync();
-            _pendingAppUpdate = info;
-            if (info.UpdateAvailable)
+            var (outcome, pending) = await Task.Run(() => _appUpdateService.ResolvePendingUpdate());
+            if (outcome == PendingUpdateOutcome.Completed && pending != null)
             {
-                AppUpdateTitleText.Text = $"Update Available: v{info.LatestVersion} (Current: v{App.AppVersion})";
-                // Same rule as the manual check: offer Install only when the update can pass verification.
-                bool verifiable = !string.IsNullOrWhiteSpace(info.InstallerDownloadUrl) && !string.IsNullOrWhiteSpace(info.ChecksumsDownloadUrl);
-                AppUpdateStatusText.Text = verifiable
-                    ? $"A verified update is ready to download from GitHub Releases ({info.TagName})."
-                    : $"Version v{info.LatestVersion} is available on GitHub ({info.TagName}).";
-                InstallAppUpdateBtn.Visibility = verifiable ? Visibility.Visible : Visibility.Collapsed;
-                AppendLog($"[UPDATE] Robin Hood v{info.LatestVersion} is available in SETTINGS -> Updates & Backup.");
-                SetFooter($"Update available: Robin Hood v{info.LatestVersion}");
+                AppendLog($"[UPDATE] Robin Hood was updated from v{pending.FromVersion} to v{App.AppVersion} and verified.");
+                ShowUpdateCardState($"Robin Hood v{App.AppVersion}", null, $"Updated successfully from v{pending.FromVersion}. Your library, settings and engines were kept.");
+                SetFooter($"Updated to Robin Hood v{App.AppVersion}.");
+                MessageBox.Show(this, $"Robin Hood was updated to v{App.AppVersion}.\n\nYour library, game settings and engines were kept.", "Robin Hood Update", MessageBoxButton.OK, MessageBoxImage.Information);
             }
+            else if (outcome == PendingUpdateOutcome.NotApplied && pending != null)
+            {
+                AppendLog($"[UPDATE] The update to v{pending.ToVersion} was not installed (cancelled or failed); v{App.AppVersion} is unchanged.");
+                MessageBox.Show(this, $"The update to v{pending.ToVersion} was not completed.\n\nRobin Hood v{App.AppVersion} is unchanged and works as before. You can try again from the Update button.",
+                    "Robin Hood Update", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            var info = await _appUpdateService.CheckOnStartupAsync(msg => Dispatcher.BeginInvoke(() => AppendLog(msg)));
+            if (info != null && !_appUpdateBusy) ApplyUpdateCheckResult(info, fromStartup: true);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppendLog($"[UPDATE] Startup update check skipped: {ex.Message}");
+        }
+    }
+
+    /// <summary>Shows a check result. The title-bar button appears ONLY for a verified newer stable release.</summary>
+    private void ApplyUpdateCheckResult(AppUpdateCheckResult info, bool fromStartup)
+    {
+        if (_appUpdateBusy) return;   // a running download/installation owns the card
+        _pendingAppUpdate = info;
+        bool available = AppUpdateService.ShouldOfferUpdate(info);
+        SetTopUpdateButtonVisible(available);
+        InstallAppUpdateBtn.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        AppUpdateRetryBtn.Visibility = Visibility.Collapsed;
+
+        if (available)
+        {
+            ShowUpdateCardState($"Update available: Robin Hood v{info.LatestVersion}",
+                $"Current v{App.AppVersion}  →  New v{info.LatestVersion}   ({FormatBytes(info.InstallerSizeBytes)})",
+                $"Ready to download {info.InstallerFileName}. It is installed only if its SHA-256 matches the published checksum.");
+            AppendLog($"[UPDATE] Robin Hood v{info.LatestVersion} is available — use the Update button.");
+            SetFooter($"Update available: Robin Hood v{info.LatestVersion}");
+        }
+        else if (info.Status == UpdateCheckStatus.InvalidMetadata)
+        {
+            AppendLog($"[UPDATE] The latest release cannot be offered: {info.StatusDetail}");
+            if (!fromStartup)
+                ShowUpdateCardState($"Robin Hood v{App.AppVersion}", null, $"No installable update: {info.StatusDetail}");
+        }
+        else if (!fromStartup)
+        {
+            ShowUpdateCardState($"Robin Hood v{App.AppVersion}", null,
+                info.Status == UpdateCheckStatus.NoReleases ? "No release has been published yet." : "You are running the latest version of Robin Hood.");
+            SetFooter("Robin Hood is up to date.");
+        }
+    }
+
+    private void ShowUpdateCardState(string title, string? versions, string status)
+    {
+        AppUpdateTitleText.Text = title;
+        AppUpdateVersionsText.Text = versions ?? string.Empty;
+        AppUpdateVersionsText.Visibility = versions == null ? Visibility.Collapsed : Visibility.Visible;
+        AppUpdateStatusText.Text = status;
+    }
+
+    private void SetTopUpdateButtonVisible(bool visible)
+    {
+        if (visible && _pendingAppUpdate != null)
+            TopUpdateBtn.ToolTip = $"Robin Hood v{_pendingAppUpdate.LatestVersion} is available";
+        if (visible == (TopUpdateBtn.Visibility == Visibility.Visible)) return;
+        TopUpdateBtn.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible)   // one short fade-in; no looping animation
+            TopUpdateBtn.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
+    }
+
+    private void TopUpdateBtn_Click(object sender, RoutedEventArgs e)
+    {
+        NavSettings.IsChecked = true;
+        SetTabUpdates.IsChecked = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => AppUpdateCard.BringIntoView());
     }
 
     private async void CheckAppUpdateBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_appUpdateBusy) return;
         CheckAppUpdateBtn.IsEnabled = false;
         AppUpdateStatusText.Text = $"Checking GitHub Releases for {AppUpdateService.RepoOwner}/{AppUpdateService.PrimaryRepoName}...";
         try
         {
-            var info = await _appUpdateService.CheckForUpdateAsync();
-            _pendingAppUpdate = info;
-
-            if (info.UpdateAvailable)
-            {
-                AppUpdateTitleText.Text = $"Update Available: v{info.LatestVersion} (Current: v{App.AppVersion})";
-                bool hasInstaller = !string.IsNullOrWhiteSpace(info.InstallerDownloadUrl);
-                bool verifiable = hasInstaller && !string.IsNullOrWhiteSpace(info.ChecksumsDownloadUrl);
-                AppUpdateStatusText.Text = !hasInstaller
-                    ? $"Version v{info.LatestVersion} is available on GitHub."
-                    : verifiable
-                        ? $"Ready to download {info.InstallerFileName}. It is installed only if its SHA-256 matches the published checksum."
-                        : $"Version v{info.LatestVersion} has no published SHA-256 checksum, so it cannot be verified. Download it from the GitHub release page instead.";
-                // Only offer the button when the update can actually pass verification.
-                InstallAppUpdateBtn.Visibility = verifiable ? Visibility.Visible : Visibility.Collapsed;
-                SetFooter($"Update available: v{info.LatestVersion}");
-            }
-            else
-            {
-                AppUpdateTitleText.Text = $"Robin Hood v{App.AppVersion}";
-                AppUpdateStatusText.Text = "You are running the latest version of Robin Hood.";
-                InstallAppUpdateBtn.Visibility = Visibility.Collapsed;
-                SetFooter("Robin Hood is up to date.");
-            }
+            ApplyUpdateCheckResult(await _appUpdateService.CheckForUpdateAsync(), fromStartup: false);
+        }
+        catch (UpdateNetworkException ex)
+        {
+            // A failed check is not "no update": say so plainly, keep any earlier result.
+            AppUpdateStatusText.Text = $"Could not reach the release server ({ex.Message}). Check your connection and try again.";
+            SetFooter("Update check failed.");
         }
         catch (Exception ex)
         {
@@ -330,44 +385,135 @@ public partial class MainWindow : Window
         }
         finally
         {
-            CheckAppUpdateBtn.IsEnabled = true;
+            CheckAppUpdateBtn.IsEnabled = !_appUpdateBusy;
         }
+    }
+
+    private void AppUpdateRetryBtn_Click(object sender, RoutedEventArgs e) => InstallAppUpdateBtn_Click(sender, e);
+
+    private void AppUpdateCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        AppUpdateCancelBtn.IsEnabled = false;
+        AppUpdateStageText.Text = "Cancelling...";
+        _appUpdateCts?.Cancel();
     }
 
     private async void InstallAppUpdateBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_pendingAppUpdate == null || string.IsNullOrWhiteSpace(_pendingAppUpdate.InstallerDownloadUrl))
-            return;
+        var info = _pendingAppUpdate;
+        if (_appUpdateBusy || info == null || !info.UpdateAvailable) return;
 
-        CheckAppUpdateBtn.IsEnabled = false;
-        InstallAppUpdateBtn.IsEnabled = false;
-        AppUpdateProgressBar.Visibility = Visibility.Visible;
+        _appUpdateBusy = true;
+        _appUpdateCts = new CancellationTokenSource();
+        SetUpdateButtonsBusy(true);
         AppUpdateProgressBar.Value = 0;
+        AppUpdateProgressText.Text = string.Empty;
+        AppUpdateStageText.Text = string.Empty;
+        AppUpdateProgressPanel.Visibility = Visibility.Visible;
+        AnimateFadeOnly(AppUpdateProgressPanel);
 
+        bool handedOff = false;
         try
         {
-            var progress = new Progress<(double Percent, string Status)>(p =>
+            var progress = new Progress<UpdateProgress>(p =>
             {
+                AppUpdateProgressBar.IsIndeterminate = p.BytesTotal <= 0;
                 AppUpdateProgressBar.Value = p.Percent;
                 AppUpdateStatusText.Text = p.Status;
-                SetFooter(p.Status);
+                AppUpdateStageText.Text = p.Stage switch
+                {
+                    UpdateStage.Checksums => "Preparing",
+                    UpdateStage.Downloading => "Downloading",
+                    UpdateStage.Verifying => "Verifying",
+                    _ => "Verified"
+                };
+                AppUpdateProgressText.Text = p.BytesTotal > 0 ? $"{FormatBytes(p.BytesDone)} of {FormatBytes(p.BytesTotal)}  ·  {p.Percent:0}%" : string.Empty;
             });
 
-            string verifiedSetupExe = await _appUpdateService.DownloadAndVerifyInstallerAsync(_pendingAppUpdate, progress);
-            AppUpdateService.LaunchInstaller(verifiedSetupExe);
-            Close();
+            string installer = await Task.Run(() => _appUpdateService.DownloadAndVerifyInstallerAsync(info, progress, _appUpdateCts.Token));
+
+            // Verified. From here on the update cannot be cancelled half-way: hide Cancel.
+            AppUpdateCancelBtn.Visibility = Visibility.Collapsed;
+
+            // Save everything BEFORE handing over: if saving fails, do not update (no data at risk).
+            FlushPendingAutoSaves(showBadges: false);
+            _storageService.SaveLibrary(_library);
+            _storageService.SavePreferences(_prefs);
+
+            // Hand off to the verified installer. It replaces the files after Robin Hood exits, restores the
+            // previous files itself if that fails, and relaunches Robin Hood after a successful update.
+            string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "RobinHood.exe");
+            string logPath = Path.Combine(_appUpdateService.StagingDirectoryFor(info.LatestVersion), "install.log");
+            var plan = await Task.Run(() => AppUpdateService.PlanInstall(installer, logPath, exePath, AppUpdateService.FindRegisteredInstallations()));
+
+            AppUpdateProgressBar.IsIndeterminate = false;
+            AppUpdateProgressBar.Value = 100;
+            AppUpdateStageText.Text = "Installing";
+            AppUpdateStatusText.Text = plan.Silent
+                ? "Verified. Installing — Robin Hood closes now, the installer shows its progress and restarts Robin Hood when it is done."
+                : "Verified. This copy of Robin Hood is not installed, so the setup wizard opens to install the update.";
+
+            // Only an in-place (silent) update is verified by the next launch; a portable copy whose wizard
+            // may install elsewhere gets no record, so it never reports a false failure.
+            if (plan.Silent)
+            {
+                var pending = new PendingUpdate
+                {
+                    FromVersion = App.AppVersion, ToVersion = info.LatestVersion, InstallerPath = installer,
+                    InstallerSha256 = info.VerifiedSha256, Scope = plan.Scope, StartedUtc = DateTime.UtcNow
+                };
+                await Task.Run(() => _appUpdateService.WritePendingUpdate(pending));
+            }
+
+            string verified = info.VerifiedSha256;
+            bool started = await Task.Run(() => AppUpdateService.LaunchInstaller(plan, verified, msg => Dispatcher.BeginInvoke(() => AppendLog(msg))));
+            if (!started)
+            {
+                if (plan.Silent) await Task.Run(() => _appUpdateService.ResolvePendingUpdate());   // nothing started: clear the record
+                throw new InvalidOperationException("The installer was not started (it changed after verification, Windows blocked it, or the permission prompt was declined). Nothing was changed.");
+            }
+
+            handedOff = true;
+            AppendLog($"[UPDATE] Verified installer for v{info.LatestVersion} started ({plan.Scope}). Closing Robin Hood so it can replace the files.");
+            try { Close(); }
+            catch { Application.Current.Shutdown(); }   // the installer is running: never report a failure now
+        }
+        catch (OperationCanceledException)
+        {
+            AppUpdateStageText.Text = "Cancelled";
+            AppUpdateStatusText.Text = "Download cancelled. Nothing was installed; the downloaded part is kept and Retry continues from there.";
+            AppUpdateRetryBtn.Visibility = Visibility.Visible;
+            SetFooter("Update cancelled.");
         }
         catch (Exception ex)
         {
-            AppUpdateStatusText.Text = $"Update failed: {ex.Message}";
-            MessageBox.Show($"Could not install update:\n\n{ex.Message}", "Robin Hood Updater", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppUpdateStageText.Text = "Not installed";
+            AppUpdateStatusText.Text = $"Update not installed: {ex.Message}";
+            AppUpdateRetryBtn.Visibility = Visibility.Visible;
+            AppendLog($"[UPDATE] Update to v{info.LatestVersion} failed before installation: {ex.Message}");
+            SetFooter("Update failed — Robin Hood is unchanged.");
         }
         finally
         {
-            CheckAppUpdateBtn.IsEnabled = true;
-            InstallAppUpdateBtn.IsEnabled = true;
+            _appUpdateCts?.Dispose();
+            _appUpdateCts = null;
+            _appUpdateBusy = false;
+            if (!handedOff) SetUpdateButtonsBusy(false);
         }
     }
+
+    private void SetUpdateButtonsBusy(bool busy)
+    {
+        CheckAppUpdateBtn.IsEnabled = !busy;
+        InstallAppUpdateBtn.Visibility = busy ? Visibility.Collapsed : (_pendingAppUpdate?.UpdateAvailable == true && AppUpdateRetryBtn.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed);
+        if (busy) AppUpdateRetryBtn.Visibility = Visibility.Collapsed;
+        AppUpdateCancelBtn.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        AppUpdateCancelBtn.IsEnabled = busy;
+        TopUpdateBtn.IsEnabled = true;
+    }
+
+    private static string FormatBytes(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / 1048576.0:0.0} MB" : bytes >= 1024 ? $"{bytes / 1024.0:0} KB" : $"{bytes} B";
 
     private void ExportAppBackupBtn_Click(object sender, RoutedEventArgs e)
     {

@@ -129,6 +129,7 @@ public partial class MainWindow : Window
         CfgLanguage.ItemsSource = ValidSteamLanguages;
         LibraryItemsControl.ItemsSource = _filteredLibrary;
         SidebarGamesList.ItemsSource = _filteredLibrary;
+        InitializeLibraryContextMenus();
         DlcDataGrid.ItemsSource = _currentDlcs;
         ExtraDllsListBox.ItemsSource = _currentExtraDlls;
         AchievementsDataGrid.ItemsSource = _currentAchievements;
@@ -243,7 +244,8 @@ public partial class MainWindow : Window
         _pingTimer.Start();
         _ = RefreshLivePingAsync();
         _ = HydrateAllLibraryCoversOnStartupAsync();
-        _ = CheckForAppUpdateSilentlyOnStartupAsync();
+        // Starts right away in the background (bounded: 2 attempts); never blocks the window.
+        _ = RunStartupUpdateFlowAsync();
     }
 
     #region Automatic Background Display Fit & Taskbar-Safe Fullscreen Maximize
@@ -608,6 +610,7 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object sender, CancelEventArgs e)
     {
+        _appUpdateCts?.Cancel();   // a running update download stops cleanly (its partial file is kept)
         FlushPendingAutoSaves(showBadges: false);
         _pingTimer.Stop();
         _lanPeerPingTimer.Stop();
@@ -745,6 +748,9 @@ public partial class MainWindow : Window
         UpdatesSectionHeader.Text = T("UpdatesSection");
         CheckAppUpdateBtn.Content = T("CheckAppUpdateBtn");
         InstallAppUpdateBtn.Content = T("InstallAppUpdateBtn");
+        TopUpdateBtn.Content = T("TopUpdateBtn");
+        AppUpdateRetryBtn.Content = T("AppUpdateRetryBtn");
+        AppUpdateCancelBtn.Content = T("AppUpdateCancelBtn");
         BackupSectionHeader.Text = T("BackupSection");
         BackupDescText.Text = T("BackupDescText");
         ExportBackupBtn.Content = T("ExportBackupBtn");

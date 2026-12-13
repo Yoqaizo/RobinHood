@@ -36,11 +36,13 @@ public partial class App : Application
                 return v.Build > 0 ? $"{v.Major}.{v.Minor}.{v.Build}" : $"{v.Major}.{v.Minor}";
         }
         catch { }
-        return "0.9";
+        return "1.0.0";
     }
     public static int StartupRefreshRateHz { get; private set; } = 60;
 
     private const string SingleInstanceMutexName = @"Local\RobinHood_SingleInstance_E4C8A19D";
+    /// <summary>Passed by installer.iss when it relaunches Robin Hood after an in-app update.</summary>
+    public const string AfterUpdateSwitch = "--after-update";
     private const int SW_RESTORE = 9;
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -70,6 +72,13 @@ public partial class App : Application
         try
         {
             _instanceMutex = new Mutex(true, SingleInstanceMutexName, out _ownsMutex);
+            // Relaunched by the installer after an in-app update: the previous instance may still be
+            // finishing its exit, so wait for it instead of quitting (the update must be confirmed).
+            if (!_ownsMutex && e.Args.Contains(AfterUpdateSwitch, StringComparer.OrdinalIgnoreCase))
+            {
+                try { _ownsMutex = _instanceMutex.WaitOne(TimeSpan.FromSeconds(30)); }
+                catch (AbandonedMutexException) { _ownsMutex = true; }
+            }
             if (!_ownsMutex)
             {
                 // Returning before the window is created: a second MainWindow would load and save

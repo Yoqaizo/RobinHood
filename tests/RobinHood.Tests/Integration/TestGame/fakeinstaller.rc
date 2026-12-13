@@ -1,0 +1,23 @@
+#include <winver.h>
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 9,9,9,0
+ PRODUCTVERSION 9,9,9,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Yoqaizo"
+      VALUE "FileDescription", "Robin Hood Setup (updater test fixture)"
+      VALUE "FileVersion", "9.9.9"
+      VALUE "ProductName", "Robin Hood"
+      VALUE "ProductVersion", "9.9.9"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

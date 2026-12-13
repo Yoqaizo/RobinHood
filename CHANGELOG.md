@@ -2,6 +2,20 @@
 
 All notable changes to **RobinHood** are documented here.
 
+## [1.0.0] - 2026-12-13
+
+### Added
+* ⬆️ **Update Button & Reliable Self-Update:** RobinHood checks for a newer stable release in the background on every start (one request, one retry, then quiet until the next start: it never blocks the window and never repeats error messages). When a verified newer release exists, a small **Update** button appears in the top-left corner. The update page shows the current and new version, real download progress with sizes, verification, installation and the result, with Cancel and Retry.
+* 🛟 **Updates That Cannot Break Your Install:** The installer is downloaded to a separate staging folder, resumes interrupted downloads when the server allows it (checked with ETag / Last-Modified), retries a limited number of times, and is installed only after its SHA-256 (from the release's checksum file), size and installer version all match. RobinHood then closes, the installer replaces the files in the same folder (restoring the previous files by itself if anything fails) and restarts RobinHood, which confirms the new version. Your library, game settings, engines, saves and preferences live outside the program folder and are never touched.
+
+### Fixed
+* 📜 **Installer License Page:** "I accept the agreement" can be selected right away; you no longer have to scroll to the very bottom first. It is still never pre-selected, Next stays disabled until you accept, and the complete text can still be scrolled and read.
+* 🔢 **Correct Version Comparison:** Pre-releases (for example 1.1.0-beta) are never offered as updates and are ordered before their release; a failed update check is no longer treated as "up to date".
+* 🔁 **Restart After Updating:** After an in-app update the installer starts RobinHood again, and the new version waits for the previous one to finish closing instead of quitting.
+
+### Security
+* 🔏 **Honest Update Verification:** An update runs only if its size, SHA-256 (from the release's checksum file) and installer version all match, and the file is checked again, locked, right before it starts. This protects against corrupted or swapped downloads; it is not a publisher signature (releases are not code-signed).
+
 ## [0.9.2] - 2026-12-12
 
 ### Added
