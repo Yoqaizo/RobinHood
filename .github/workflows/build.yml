@@ -14,12 +14,15 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 90
 
-    env:
-      VCPKG_ROOT: ${{ runner.temp }}\toolchain\vcpkg
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # The runner context is not available in job-level env; set VCPKG_ROOT here for all later steps.
+      - name: Set vcpkg location
+        shell: pwsh
+        run: |
+          "VCPKG_ROOT=$env:RUNNER_TEMP\toolchain\vcpkg" >> $env:GITHUB_ENV
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4

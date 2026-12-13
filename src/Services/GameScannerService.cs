@@ -185,7 +185,7 @@ public class GameScannerService
     {
         var result = new GameDiscoveryResult();
         string root;
-        try { root = Path.GetFullPath(selectedRoot).TrimEnd('\\', '/'); } catch { return result; }
+        try { root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selectedRoot)); } catch { return result; }   // keeps the drive root intact
         if (!Directory.Exists(root)) return result;
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\');
         if (root.Equals(windowsDir, StringComparison.OrdinalIgnoreCase) || root.StartsWith(windowsDir + "\\", StringComparison.OrdinalIgnoreCase))
@@ -226,7 +226,7 @@ public class GameScannerService
         }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var gameRoot in roots.Select(r => r.TrimEnd('\\')).Where(r => seen.Add(r)))
+        foreach (var gameRoot in roots.Select(Path.TrimEndingDirectorySeparator).Where(r => seen.Add(r)))
         {
             ct.ThrowIfCancellationRequested();
             try

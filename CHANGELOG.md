@@ -2,6 +2,10 @@
 
 All notable changes to **RobinHood** are documented here.
 
+## [1.0.1] - 2026-12-13
+
+* New RobinHood v1.0.1 release.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added
@@ -15,6 +19,10 @@ All notable changes to **RobinHood** are documented here.
 
 ### Security
 * 🔏 **Honest Update Verification:** An update runs only if its size, SHA-256 (from the release's checksum file) and installer version all match, and the file is checked again, locked, right before it starts. This protects against corrupted or swapped downloads; it is not a publisher signature (releases are not code-signed).
+
+## [1.0.1] - 2026-12-13
+
+* New RobinHood v1.0.1 release.
 
 ## [0.9.2] - 2026-12-12
 
@@ -69,9 +77,17 @@ All notable changes to **RobinHood** are documented here.
 * 🔁 **Legacy Stable in Every Build:** `build.bat` compiles Legacy Stable (x86 and x64) from the pinned original source whenever its payload is missing or out of date, verifies both engines against their SHA-256 manifests, and fails instead of shipping without one. `tools/setup-dev-toolchain.ps1` prepares a clean development machine in one step (VS 2022 Build Tools, vcpkg ports 2023.04.15 with the pinned vcpkg tool 2024-03-14, protobuf 3.21.12 static, pinned pkg-config). Staleness covers the source archive, the build script and every dependency pin. CI sets up the toolchain, compiles Legacy, verifies both payloads, builds, tests and publishes, in that order.
 * 🧪 **Real Patch-and-Launch Tests:** Integration tests deploy the real embedded engines into test games (x86 and x64) and launch them through the same launch logic as PLAY; the game must run the deployed engine of its own architecture with the configured name and SteamID.
 
+## [1.0.1] - 2026-12-13
+
+* New RobinHood v1.0.1 release.
+
 ## [0.9.0] - 2026-12-04
 
 * New RobinHood v0.9.0 release.
+
+## [1.0.1] - 2026-12-13
+
+* New RobinHood v1.0.1 release.
 
 ## [0.9.1] - 2026-12-03
 
@@ -79,9 +95,17 @@ All notable changes to **RobinHood** are documented here.
 * ✨ **Cleaner Interface:** Removed the external Downloads / Core Manager page, footer core badge, and `.7z` import prompts.
 * 🛡️ **Installer Upgrade:** Added a custom Inno Setup 7 welcome banner and full Privacy Policy, Disclaimer & GPL-3.0 scroll-to-accept agreement.
 
+## [1.0.1] - 2026-12-13
+
+* New RobinHood v1.0.1 release.
+
 ## [0.9.0] - 2026-12-04
 
 * New RobinHood v0.9.0 release.
+
+## [1.0.1] - 2026-12-13
+
+* New RobinHood v1.0.1 release.
 
 ## [0.9] - 2026-12-03
 

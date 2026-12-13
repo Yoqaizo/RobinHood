@@ -10,6 +10,18 @@ dist/
 *.pdb
 *.tmp
 *.log
+*.binlog
+*.rsuser
+.vscode/
+[Tt]est[Rr]esults/
+
+# Python caches (e.g. from tools/mock_update_feed.py)
+__pycache__/
+*.py[cod]
+
+# OS clutter
+Thumbs.db
+Desktop.ini
 
 # Isolated build folders (Legacy engine builds, validation publishes)
 artifacts/
